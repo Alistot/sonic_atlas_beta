@@ -12,6 +12,7 @@ import logging
 import re
 import time
 
+from .base import AgentContext, AgentResponse
 from albumdb import store as core
 from ..knowledge_base.extraction.review_extractor import ReviewExtractor
 from ..knowledge_base.knowledge_base import KnowledgeBase
@@ -33,6 +34,7 @@ def parse_selection(text: str) -> int | None:
 
 
 class IngestAgent:
+    name = "ingest"
     def __init__(self, kb: KnowledgeBase, llm=None):
         self.kb = kb
         self.llm = llm
@@ -174,6 +176,18 @@ class IngestAgent:
         return self._save_review(text, aid, album_meta, created, trace, t0=time.time())
 
     # ---------- 主流程 ----------
+
+    def run_task(self, ctx: AgentContext) -> AgentResponse:
+        """统一接口（Phase 3 / G9）：编排层只认 run(ctx)。"""
+        reply = self.run(ctx.message, ctx.routed, ctx.pending, ctx.sess)
+        return AgentResponse(
+            success=True, agent='self.name',
+            intent=getattr(reply, 'intent', ctx.task.intent) or ctx.task.intent,
+            message=reply.text,
+            data=reply.data or {},
+            trace=reply.trace or [],
+            metadata={'evidence': (reply.data or {}).get('evidence')},
+        )
 
     def run(self, text: str, slots: dict, pending: dict | None = None,
             session: dict | None = None) -> AgentReply:

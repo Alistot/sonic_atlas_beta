@@ -13,6 +13,7 @@ import logging
 import re
 import time
 
+from .base import AgentContext, AgentResponse
 from albumdb import store as db
 from albumdb.util import fold, norm_title
 from .. import config
@@ -50,6 +51,7 @@ def _as_items(data) -> list[dict]:
 
 
 class RecommendAgent:
+    name = "recommend"
     def __init__(self, kb, llm=None, resolver=None):
         self.kb = kb
         self.llm = llm
@@ -73,6 +75,18 @@ class RecommendAgent:
         return MusicResolver(self.kb, llm=self.llm)
 
     # ---------------- 执行 ----------------
+
+    def run_task(self, ctx: AgentContext) -> AgentResponse:
+        """统一接口（Phase 3 / G9）。"""
+        reply = self.run(ctx.message, ctx.routed, ctx.sess)
+        return AgentResponse(
+            success=True, agent='self.name',
+            intent=getattr(reply, 'intent', ctx.task.intent) or ctx.task.intent,
+            message=reply.text,
+            data=reply.data or {},
+            trace=reply.trace or [],
+            metadata={'evidence': (reply.data or {}).get('evidence')},
+        )
 
     def run(self, text: str, slots: dict, sess: dict | None = None) -> AgentReply:
         t0 = time.time()

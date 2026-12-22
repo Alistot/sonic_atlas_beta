@@ -104,7 +104,7 @@ def chat(body: ChatIn):
                 yield sse({"type": "task", "task_id": task_id, "agent": reply.intent})
             for t in reply.trace:
                 yield sse(t)
-            yield sse({"type": "message", "text": reply.text, "data": reply.data,
+            yield sse({"type": "message", "text": reply.message, "data": reply.data,
                        "intent": reply.intent, "mode": llm.provider})
             yield sse({"type": "done", "at": datetime.now().isoformat(timespec="seconds")})
         except LLMError as e:

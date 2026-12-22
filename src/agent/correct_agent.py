@@ -13,6 +13,7 @@ import re
 from ..knowledge_base.extraction.review_extractor import guess_title_hints
 from ..knowledge_base.extraction.signals import extract_dims, parse_stars
 from ..knowledge_base.knowledge_base import KnowledgeBase
+from .base import AgentContext, AgentResponse
 from ..knowledge_base.models.preference import AgentReply
 from albumdb import store as db
 
@@ -25,12 +26,25 @@ _REVOKE = re.compile(r"(撤销|撤回|删掉这条评价|去掉这条评价)")
 
 
 class CorrectAgent:
+    name = "correct"
     def __init__(self, kb: KnowledgeBase, llm=None) -> None:
         self.kb = kb
         self.llm = llm
         self.notes: list[str] = []
 
     # ---------------- 入口 ----------------
+
+    def run_task(self, ctx: AgentContext) -> AgentResponse:
+        """统一接口（Phase 3 / G9）。"""
+        reply = self.run(ctx.message, ctx.routed, ctx.sess)
+        return AgentResponse(
+            success=True, agent='self.name',
+            intent=getattr(reply, 'intent', ctx.task.intent) or ctx.task.intent,
+            message=reply.text,
+            data=reply.data or {},
+            trace=reply.trace or [],
+            metadata={'evidence': (reply.data or {}).get('evidence')},
+        )
 
     def run(self, text: str, slots: dict, session: dict | None = None) -> AgentReply:
         session = session or {}

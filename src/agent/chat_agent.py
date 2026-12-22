@@ -18,6 +18,7 @@ from datetime import datetime
 from albumdb.util import fold
 from ..knowledge_base.extraction import prompts
 from ..knowledge_base.knowledge_base import KnowledgeBase
+from .base import AgentContext, AgentResponse
 from ..knowledge_base.models.preference import AgentReply
 from ..knowledge_base.retrieval import preference_search as pref
 from . import chat_compose as compose
@@ -62,6 +63,7 @@ def _date_window(text: str) -> tuple[str | None, str | None]:
 
 
 class ChatAgent:
+    name = "chat"
     def __init__(self, kb: KnowledgeBase, llm=None):
         self.kb = kb
         self.llm = llm
@@ -749,6 +751,26 @@ class ChatAgent:
                           trace=trace)
 
     # ---------- 兜底 ----------
+
+    def run_task(self, ctx: AgentContext) -> AgentResponse:
+        """统一接口（Phase 3 / G9）：ChatAgent 按意图分派到三个方法。"""
+        intent = ctx.task.intent
+        if intent == "library_query":
+            reply = self.library_query(ctx.message)
+        elif intent == "artist_chat":
+            reply = self.artist_chat(ctx.message, ctx.routed)
+        elif intent == "album_chat":
+            reply = self.album_chat(ctx.message, ctx.routed, ctx.sess)
+        else:
+            reply = self.smalltalk()
+        return AgentResponse(
+            success=True, agent=self.name,
+            intent=getattr(reply, 'intent', intent) or intent,
+            message=reply.text,
+            data=reply.data or {},
+            trace=reply.trace or [],
+            metadata={'evidence': (reply.data or {}).get('evidence')},
+        )
 
     def smalltalk(self) -> AgentReply:
         return AgentReply(intent="smalltalk", text=(

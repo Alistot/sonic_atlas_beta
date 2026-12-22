@@ -17,6 +17,7 @@ import time
 import uuid
 from datetime import datetime
 
+from .agent.base import AgentContext
 from .agent.chat_agent import ChatAgent
 from .agent.correct_agent import CorrectAgent
 from .agent.ingest_agent import IngestAgent, parse_selection
@@ -117,27 +118,19 @@ class Orchestrator:
         task = AgentTask(
             task_id=uuid.uuid4().hex[:16], session_id=session_id,
             user_input=message, intent=intent, status="running")
-        _AGENT_BY_INTENT = {"ingest": "ingest", "correct": "correct",
-                            "recommend": "recommend", "library_query": "chat",
-                            "artist_chat": "chat", "album_chat": "chat",
-                            "smalltalk": "chat"}
-        agent_name = _AGENT_BY_INTENT.get(intent, "chat")
         llm_calls_before = getattr(llm, "calls", 0) if llm else 0
         t0 = time.monotonic()
+        # 统一 Agent 接口（G9）：编排层只认 run_task(ctx)，分派表替代 elif 链
+        ctx = AgentContext(task=task, message=message, routed=routed,
+                           pending=pending, sess=sess, kb=kb, llm=llm)
         if intent == "ingest":
-            reply = IngestAgent(kb, llm).run(message, routed, pending, sess)
+            response = IngestAgent(kb, llm).run_task(ctx)
         elif intent == "correct":
-            reply = CorrectAgent(kb, llm).run(message, routed, sess)
+            response = CorrectAgent(kb, llm).run_task(ctx)
         elif intent == "recommend":
-            reply = RecommendAgent(kb, llm).run(message, routed, sess)
-        elif intent == "library_query":
-            reply = ChatAgent(kb, llm).library_query(message)
-        elif intent == "artist_chat":
-            reply = ChatAgent(kb, llm).artist_chat(message, routed)
-        elif intent == "album_chat":
-            reply = ChatAgent(kb, llm).album_chat(message, routed, sess)
+            response = RecommendAgent(kb, llm).run_task(ctx)
         else:
-            reply = ChatAgent(kb, llm).smalltalk()
+            response = ChatAgent(kb, llm).run_task(ctx)
         duration_ms = int((time.monotonic() - t0) * 1000)
         llm_calls = max(0, (getattr(llm, "calls", 0) - llm_calls_before)) if llm else 0
 
@@ -146,15 +139,15 @@ class Orchestrator:
         try:
             db.save_task_trace(
                 kb.conn, task_id=task.task_id, session_id=session_id,
-                agent=agent_name, intent=intent, status="done",
-                steps=reply.trace or [],
-                evidence=reply.data.get("evidence") if isinstance(reply.data, dict) else None,
+                agent=response.agent, intent=intent, status="done",
+                steps=response.trace or [],
+                evidence=response.data.get("evidence") if isinstance(response.data, dict) else None,
                 llm_calls=llm_calls, provider_calls=0,
                 total_duration_ms=duration_ms)
         except Exception:
             _log.warning("task %s 轨迹落库失败", task.task_id, exc_info=True)
 
-        data = reply.data or {}
+        data = response.data or {}
         new_pending = data.get("pending")
         if new_pending:
             validate_logged(PendingState, new_pending, where="dispatch.pending_new")
@@ -187,11 +180,11 @@ class Orchestrator:
         sess.setdefault("recent", [])
         sess["recent"] = (sess["recent"] + [
             {"role": "user", "content": message},
-            {"role": "assistant", "content": reply.text},
+            {"role": "assistant", "content": response.message},
         ])[-24:]
         try:
             db.add_turn(kb.conn, session_id, "user", message, intent)
-            db.add_turn(kb.conn, session_id, "assistant", reply.text, reply.intent)
+            db.add_turn(kb.conn, session_id, "assistant", response.message, response.intent)
         except Exception:
             _log.warning("会话 %s 对话轮次落盘失败", session_id, exc_info=True)
 
@@ -199,5 +192,5 @@ class Orchestrator:
             "at": datetime.now().isoformat(timespec="seconds"),
             "user": message, "intent": intent})
         sess["history"] = sess["history"][-20:]
-        return {"intent": intent, "routed": routed, "reply": reply,
+        return {"intent": intent, "routed": routed, "reply": response,
                 "task_id": task.task_id, "task": task}

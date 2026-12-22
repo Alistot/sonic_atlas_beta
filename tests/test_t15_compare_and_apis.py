@@ -90,7 +90,7 @@ def test_compare_ambiguous_side_asks_then_continues(kb, fake_catalog, stub_resea
     pending = orch.sessions["s1"]["pending"]
     assert pending and pending["kind"] == "resolver_pick" and pending["compare"] is True
     assert pending["compare_other"] == "Kid A"
-    assert "1." in r1["reply"].text
+    assert "1." in r1["reply"].message
     # 回序号 → 接着对比
     r2 = orch.dispatch("2", "s1")
     assert "compare" in r2["reply"].data
