@@ -70,3 +70,11 @@ REC_WEIGHTS = {
 REC_PENALTY = {"repeat_days": 30, "repeat": 0.45, "ignore_streak": 0.12, "same_artist": 0.25}
 # 推荐候选必须经过真实目录校验；网络全不可达时标 unverified 并降权，不冒充已验证
 REC_VERIFY = {"enabled": True, "unverified_factor": 0.55, "min_confidence": 0.55}
+# 排序模式（Phase 6 ranker）：在 REC_WEIGHTS 上乘倍率再归一化（和恒为 1）。
+# balanced 不乘 = 历史主线行为；exploration 多推没听过的路子；production 求稳。
+REC_MODE_MULTIPLIERS = {
+    "balanced": {},
+    "exploration": {"novelty": 2.5, "exploration": 3.0, "taste_compatibility": 0.5},
+    "production": {"taste_compatibility": 2.0, "confidence": 1.3,
+                   "novelty": 0.3, "exploration": 0.3},
+}

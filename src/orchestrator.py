@@ -68,12 +68,14 @@ class Orchestrator:
         self.sessions[session_id] = sess
         return sess
 
-    def dispatch(self, message: str, session_id: str, routed: dict | None = None) -> dict:
+    def dispatch(self, message: str, session_id: str, routed: dict | None = None,
+                 task_out: dict | None = None) -> dict:
         # 同一会话串行执行：pending 状态机与会话字典不是并发安全的
         with self._session_lock(session_id):
-            return self._dispatch(message, session_id, routed)
+            return self._dispatch(message, session_id, routed, task_out)
 
-    def _dispatch(self, message: str, session_id: str, routed: dict | None = None) -> dict:
+    def _dispatch(self, message: str, session_id: str, routed: dict | None = None,
+                  task_out: dict | None = None) -> dict:
         kb, llm = self.kb, self.llm
         sess = self._get_session(session_id)
         sess["session_id"] = session_id
@@ -118,6 +120,10 @@ class Orchestrator:
         task = AgentTask(
             task_id=uuid.uuid4().hex[:16], session_id=session_id,
             user_input=message, intent=intent, status="running")
+        if task_out is not None:
+            # 流式场景（stream_dispatch）：task 在 agent 执行前就交给调用方，
+            # 调用方据此轮询 task.trace 实现逐事件推送
+            task_out["task"] = task
         llm_calls_before = getattr(llm, "calls", 0) if llm else 0
         t0 = time.monotonic()
         # 统一 Agent 接口（G9）：编排层只认 run_task(ctx)，分派表替代 elif 链
@@ -194,3 +200,78 @@ class Orchestrator:
         sess["history"] = sess["history"][-20:]
         return {"intent": intent, "routed": routed, "reply": response,
                 "task_id": task.task_id, "task": task}
+
+    def stream_dispatch(self, message: str, session_id: str,
+                        routed: dict | None = None,
+                        poll_interval: float = 0.15):
+        """流式编排：生成 SSE 事件 dict 序列（Phase 6 / G12 实时化）。
+
+        - intent → task → trace（边执行边推，来自 task.trace 共享列表）→
+          message → done；异常产出 {"type": "error"} 事件。
+        - 后台线程执行 dispatch（会话锁仍保证同一会话串行）；trace 事件
+          依赖 agent 写入 task.trace（目前 RecommendAgent 支持 sink），
+          其余 agent 的 trace 在完成后一次性补发，语义不丢。
+        """
+        routed = dict(routed) if routed else self.route_fn(message, self.llm)
+        yield {"type": "intent", "intent": routed.get("intent"),
+               "confidence": routed.get("confidence"),
+               "source": routed.get("source", "rule")}
+
+        holder: dict = {}
+        box: dict = {}
+        evt = threading.Event()
+
+        def worker():
+            try:
+                box["result"] = self.dispatch(message, session_id, routed,
+                                              task_out=holder)
+            except BaseException as exc:      # 与旧 SSE 兜底语义一致：真实异常回传
+                box["error"] = exc
+            finally:
+                evt.set()
+
+        threading.Thread(target=worker, daemon=True).start()
+
+        emitted = 0
+        task_announced = False
+        while True:
+            task = holder.get("task")
+            if task is not None:
+                if not task_announced:
+                    yield {"type": "task", "task_id": task.task_id,
+                           "intent": task.intent}
+                    task_announced = True
+                tr = task.trace
+                while emitted < len(tr):
+                    yield tr[emitted]
+                    emitted += 1
+            if evt.wait(poll_interval):
+                break
+
+        # 收尾：task 事件与剩余 trace 一次性补发（快速完成的任务可能在
+        # 轮询循环里一次都没被观察到）
+        task = holder.get("task")
+        if task is not None and not task_announced:
+            yield {"type": "task", "task_id": task.task_id, "intent": task.intent}
+            task_announced = True
+        if task is not None:
+            tr = task.trace
+            while emitted < len(tr):
+                yield tr[emitted]
+                emitted += 1
+
+        if "error" in box:
+            exc = box["error"]
+            yield {"type": "error",
+                   "message": f"{type(exc).__name__}: {exc}"}
+            return
+        result = box["result"]
+        response = result["reply"]
+        # 非共享 trace 的 agent（chat/ingest/correct）：完成后一次性补发
+        if task is None or response.trace is not task.trace:
+            for ev in (response.trace or []):
+                yield ev
+        yield {"type": "message", "text": response.message,
+               "data": response.data, "intent": response.intent,
+               "mode": getattr(self.llm, "provider", None)}
+        yield {"type": "done", "at": datetime.now().isoformat(timespec="seconds")}

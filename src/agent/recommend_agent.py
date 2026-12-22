@@ -22,6 +22,8 @@ from ..knowledge_base.analysis import preference_memory as pm
 from ..knowledge_base.models.preference import (AgentReply, Candidate, PlanStep,
                                                 PreferenceProfile, Recommendation)
 from ..knowledge_base.retrieval import preference_search as pref
+from ..music.recommendation import (collect_local_candidates, rank,
+                                    verify_candidates)
 from ..music.resolver import MusicResolver
 from . import identity, tools
 
@@ -78,7 +80,8 @@ class RecommendAgent:
 
     def run_task(self, ctx: AgentContext) -> AgentResponse:
         """统一接口（Phase 3 / G9）。"""
-        reply = self.run(ctx.message, ctx.routed, ctx.sess)
+        reply = self.run(ctx.message, ctx.routed, ctx.sess,
+                         trace_sink=ctx.task.trace)
         return AgentResponse(
             success=True, agent='self.name',
             intent=getattr(reply, 'intent', ctx.task.intent) or ctx.task.intent,
@@ -88,9 +91,12 @@ class RecommendAgent:
             metadata={'evidence': (reply.data or {}).get('evidence')},
         )
 
-    def run(self, text: str, slots: dict, sess: dict | None = None) -> AgentReply:
+    def run(self, text: str, slots: dict, sess: dict | None = None,
+            trace_sink: list | None = None) -> AgentReply:
         t0 = time.time()
-        trace: list[dict] = []
+        # trace_sink（Phase 6）：编排层传入共享列表，9 步 plan 边执行边追加，
+        # SSE 据此实现逐事件推送；独立调用时不传，行为不变。
+        trace: list[dict] = trace_sink if trace_sink is not None else []
         profile = self.kb.analyzer.analyze()
 
         seed = identity.resolve(self.kb, self.llm, text, slots, sess)
@@ -180,6 +186,9 @@ class RecommendAgent:
                 else:
                     st.status = "ok"
                     st.result_digest = f"同轴候选 {len(raw)} 张"
+                # G22 多源：确定性本地候选并入池尾（统一走 verify/rank；
+                # 同 (norm_title, fold artist) 去重、LLM 候选优先）。digest 只报 LLM 数。
+                raw = self._merge_local_candidates(raw, seed)
                 trace.append(tools.trace("propose", st.result_digest, ok=bool(raw),
                                          ms=int((time.time() - t) * 1000)))
 
@@ -332,54 +341,57 @@ class RecommendAgent:
             bits.append("在意的短板：" + "、".join(self._taste["neg_dims"][:4]))
         return "；".join(bits) or "暂无（按画像）"
 
-    # ---------------- 候选校验（阶段二：实体验证） ----------------
+    # ---------------- 候选校验（阶段二：实体验证，委托 recommendation.verifier） ----------------
 
     def _verify(self, raw: list[Candidate]) -> tuple[list[Candidate], int, int]:
-        """拿真实目录逐张核实候选存在。verified=False 剔除；目录不可达标 unverified 并降权。"""
+        """拿真实目录逐张核实候选存在。verified=False 剔除；目录不可达标 unverified 并降权。
+
+        Phase 6 委托 src.music.recommendation.verifier.verify_candidates：
+        三态语义不变，串行 for 循环换成有界并发（相同 (标题,艺人,年份) 只查一次目录，
+        结果顺序与输入一致）。返回 (kept, dropped, unverified) 形状不变。
+        """
         if not config.REC_VERIFY.get("enabled", True):
             return raw, 0, 0
-        kept: list[Candidate] = []
-        dropped, unverified = 0, 0
-        resolver = self._make_resolver()
-        cache: dict[tuple, dict] = {}
         for c in raw:
             c.breakdown.setdefault("llm_confidence", float(c.breakdown.get("confidence") or 0))
-            if c.source == "library":
+        items = [{"_ref": c, "title": c.title, "artist": c.artist, "year": c.year,
+                  "source": c.source,
+                  "confidence": float(c.breakdown.get("confidence") or 0)}
+                 for c in raw]
+        results = verify_candidates(self.kb, items, resolver=self._make_resolver())
+        kept: list[Candidate] = []
+        unverified = 0
+        for r in results:
+            c: Candidate = r["_ref"]
+            if c.source == "library" or c.source.startswith("local:"):
+                # 本地确定性事实：存在性无疑，不查目录，只标记（旧 library 分支行为）
                 c.breakdown["verified"] = True
                 kept.append(c)
                 continue
-            key = (fold(c.title), fold(c.artist), c.year)
-            if key in cache:
-                info = cache[key]
-            else:
-                try:
-                    info = resolver.verify_candidate(c.title, c.artist, c.year)
-                except Exception as e:
-                    info = {"verified": None, "checked": False, "reason": type(e).__name__}
-                cache[key] = info
+            info = r.get("verify_info") or {}
             c.breakdown["verification"] = {k: info.get(k) for k in
                                            ("verified", "reason", "checked", "failed")}
-            if info.get("verified") is True:
+            if r.get("verified") is True:
                 c.breakdown["verified"] = True
-                if info.get("year"):
-                    c.year = info["year"]
-                if info.get("genres"):
-                    c.genres = list(info["genres"])[:4]
+                cat = r.get("catalog") or {}
+                if cat.get("year"):
+                    c.year = cat["year"]
+                if cat.get("genres"):
+                    c.genres = list(cat["genres"])[:4]
                 # 目录事实优先：标题/艺人用目录写法，但保留 LLM 给的 shared/why
-                if info.get("artist"):
-                    c.artist = info["artist"]
-                c.breakdown["confidence"] = max(float(c.breakdown.get("confidence") or 0), 0.75)
-                c.breakdown["external"] = info.get("sources") or []
-                kept.append(c)
-            elif info.get("verified") is None:
-                c.breakdown["verified"] = None
-                unverified += 1
-                c.breakdown["confidence"] = float(c.breakdown.get("confidence") or 0) * \
-                    float(config.REC_VERIFY["unverified_factor"])
+                if cat.get("artist"):
+                    c.artist = cat["artist"]
+                c.breakdown["confidence"] = float(r.get("confidence") or 0)
+                c.breakdown["external"] = cat.get("sources") or []
                 kept.append(c)
             else:
-                c.breakdown["verified"] = False
-                dropped += 1
+                # verified=None：目录不可达，保留但已降权
+                c.breakdown["verified"] = None
+                unverified += 1
+                c.breakdown["confidence"] = float(r.get("confidence") or 0)
+                kept.append(c)
+        # verified=False 的候选被 verifier 剔除，不在 results 里
+        dropped = len(raw) - len(results)
         return kept, dropped, unverified
 
     def _top_rated_seed(self) -> dict | None:
@@ -519,7 +531,11 @@ class RecommendAgent:
                 dropped += 1
                 continue
             shared = c.breakdown.get("shared") or []
-            if axes and shared and self._axis_hits(shared, axes) < self.MIN_AXIS_HITS:
+            # local: 候选（G22 多源收集器产出）没有 LLM 的 shared 坐标解释，
+            # 不能拿 MIN_AXIS_HITS 去整体误杀；与种子的轴合不合由 ranker 的
+            # sonic 项去体现。其余来源仍严格执行"至少同时押中两条坐标"。
+            if (axes and shared and not c.source.startswith("local:")
+                    and self._axis_hits(shared, axes) < self.MIN_AXIS_HITS):
                 dropped += 1
                 continue
             seen_titles.add(norm_title(c.title))
@@ -536,29 +552,6 @@ class RecommendAgent:
                 seen_titles.add(norm_title(c.title))
                 kept.append(c)
         return kept, dropped
-
-    def _negative_hits(self, c: Candidate, profile: PreferenceProfile | None = None) -> int:
-        """系统负向偏好：避开的流派 + 负向偏好记忆里点名的特征。"""
-        neg_terms = list(self._taste.get("neg_terms") or [])
-        avoid_terms = []
-        if profile is not None:
-            avoid_terms = [fold(g.genre) for g in profile.avoid_genres[:6] if g.genre]
-        cg = {fold(g) for g in (c.genres or []) if g}
-        shared = [fold(x) for x in (c.breakdown.get("shared") or []) if x]
-        scene = fold(c.breakdown.get("scene") or "")
-        blob = " ".join(sorted(cg) + shared + [scene])
-        if not blob.strip():
-            return 0
-        hits = 0
-        for term in avoid_terms:
-            if term and term in blob:
-                hits += 1
-        for st in neg_terms:
-            m = re.search(r"「([^」]+)」", st)
-            key = fold(m.group(1)) if m else fold(st)
-            if key and len(key) >= 2 and key in blob:
-                hits += 1
-        return hits
 
     def _feedback_score(self, c: Candidate) -> float:
         """历史反馈：拒绝→不可再推；忽略/重复→降权；采纳→维持。"""
@@ -590,67 +583,52 @@ class RecommendAgent:
 
     def _rank(self, cands: list[Candidate], axes: list[str], seed: dict,
               profile: PreferenceProfile, ctx: dict) -> list[Candidate]:
-        W = config.REC_WEIGHTS
-        top_genres = {fold(g.genre) for g in profile.decisive_genres[:6]}
-        known_genres = ctx.get("genres") or set()
-        seed_artist = fold(seed.get("artist") or "")
-        for c in cands:
-            shared = c.breakdown.get("shared") or []
-            sonic = self._axis_hits(shared, axes) / max(1, len(axes)) if axes else 0.5
-            cg = {fold(g) for g in c.genres if g}
+        """委托 src.music.recommendation.ranker.rank（纯确定性排序）。
 
-            # 口味契合：流派命中 + 自己打过分 + 偏好记忆里的正向特征
-            taste = 1.0 if (cg & top_genres) else 0.35
-            if c.stars is not None:
-                taste = max(taste, c.stars / 5)
-            for st in (self._taste.get("pos_terms") or []):
-                m = re.search(r"「([^」]+)」", st)
-                key = fold(m.group(1)) if m else ""
-                if key and len(key) >= 2 and key in " ".join(sorted(cg)):
-                    taste = max(taste, 0.85)
-            taste = min(1.0, taste)
+        查库的部分（反馈分、库内艺人/流派词表、口味画像）在这里整理成纯输入；
+        排序、同艺人限 1 张、score_breakdown 都在 ranker 里完成，语义与旧实现一致。
+        """
+        feedback: dict[str, float] = {}
+        items: list[dict] = []
+        for i, c in enumerate(cands):
+            feedback[c.mb_rg_id or identity.rec_key({"artist": c.artist, "title": c.title})] = \
+                self._feedback_score(c)
+            d = c.model_dump()
+            d["_idx"] = i
+            items.append(d)
+        taste_profile = {
+            "top_genres": sorted({fold(g.genre) for g in profile.decisive_genres[:6] if g.genre}),
+            "known_genres": sorted({fold(g) for g in (ctx.get("genres") or set()) if g}),
+            "known_artists": sorted({fold(a) for a in (ctx.get("artists") or {}) if a}),
+            "pos_terms": [t for t in (self._taste.get("pos_terms") or []) if t],
+            "neg_terms": [t for t in (self._taste.get("neg_terms") or []) if t],
+            "avoid_genres": sorted({fold(g.genre) for g in profile.avoid_genres[:6] if g.genre}),
+        }
+        seed_album = {"title": seed.get("title"), "artist": seed.get("artist"),
+                      "axes": list(axes or [])}
+        ranked = rank(items, weights=config.REC_WEIGHTS, taste_profile=taste_profile,
+                      feedback=feedback, mode="balanced", seed_album=seed_album)
 
-            known_artist = any(fold(c.artist) == fold(a) for a in ctx.get("artists", {}))
-            known_genre = bool(cg and cg <= known_genres)
-            novelty = (0.5 if known_artist else 1.0) * (0.7 if known_genre else 1.0)
-
-            neg_hits = self._negative_hits(c, profile)
-            negative_pref = max(0.0, 1.0 - 0.5 * neg_hits)
-
-            # 跨流派探索：候选流派既不在他的已知库里，也不是主力偏好 → 鼓励
-            exploration = 1.0 if (cg and not known_genre and not (cg & top_genres)) else 0.25
-
-            conf = float(c.breakdown.get("confidence") or 0.6)
-            if c.breakdown.get("verified") is None:
-                conf *= float(config.REC_VERIFY.get("unverified_factor", 0.55))
-            fb = self._feedback_score(c)
-
-            c.score = round(
-                W["sonic_similarity"] * sonic +
-                W["taste_compatibility"] * taste +
-                W["novelty"] * novelty +
-                W["negative_preference"] * negative_pref +
-                W["exploration"] * exploration +
-                W["confidence"] * conf +
-                W["feedback"] * fb, 4)
+        picked: list[Candidate] = []
+        for d in ranked:
+            c = cands[d["_idx"]]
+            sb = d["score_breakdown"]
+            c.score = d["score"]
+            # score_breakdown 是 JSON 可解释的评分来源；旧 breakdown 键名原样保留（含别名）
             c.breakdown.update({
-                "seed_fit": round(sonic, 3), "sonic_similarity": round(sonic, 3),
-                "taste_fit": round(taste, 3), "taste_compatibility": round(taste, 3),
-                "novelty": round(novelty, 3), "negative_preference": round(negative_pref, 3),
-                "negative_hits": neg_hits, "exploration": round(exploration, 3),
-                "confidence": round(conf, 3), "feedback": round(fb, 3),
+                "seed_fit": sb["sonic_similarity"]["value"],
+                "sonic_similarity": sb["sonic_similarity"]["value"],
+                "taste_fit": sb["taste_compatibility"]["value"],
+                "taste_compatibility": sb["taste_compatibility"]["value"],
+                "novelty": sb["novelty"]["value"],
+                "negative_preference": sb["negative_preference"]["value"],
+                "negative_hits": sb["negative_hits"],
+                "exploration": sb["exploration"]["value"],
+                "confidence": sb["confidence"]["value"],
+                "feedback": sb["feedback"]["value"],
+                "score_breakdown": sb,
             })
             c.evidence = self._evidence(c, profile, seed)
-
-        cands.sort(key=lambda x: (-x.score, x.title))
-
-        # 同一艺人的其他专辑最多留一张；种子艺人自己也最多一张
-        picked, seen = [], {}
-        for c in cands:
-            key = fold(c.artist)
-            if key and seen.get(key, 0) >= 1:
-                continue
-            seen[key] = seen.get(key, 0) + 1
             picked.append(c)
         return picked
 
@@ -681,6 +659,41 @@ class RecommendAgent:
             cand.breakdown = {"shared": [], "confidence": 1.0, "why": "库内高分，久未提起"}
             out.append(cand)
         return out[:5]
+
+    def _merge_local_candidates(self, pool: list[Candidate], seed: dict) -> list[Candidate]:
+        """G22 多源候选：把 collect_local_candidates 的确定性结果并入池尾。
+
+        去重键 (norm_title, fold artist)：同一张片 LLM 候选优先（保留其 shared/why
+        解释），本地来源只补位。这里不做排序（ranker 的事）、不做校验（verifier 的事）。
+        注意：「不从库里翻」的过滤纪律不变——本地候选同样要过 _filter 的库内检查，
+        它们主要在 LLM 池薄弱时补足信号、并让排序/反馈闭环看到完整候选面。
+        """
+        try:
+            local = collect_local_candidates(self.kb, seed, self._taste)
+        except Exception:
+            _log.warning("收集本地候选失败，池内只用既有候选", exc_info=True)
+            return pool
+        seen = {(norm_title(c.title), fold(c.artist)) for c in pool}
+        out = list(pool)
+        for d in local:
+            key = (norm_title(d.get("title") or ""), fold(d.get("artist") or ""))
+            if not key[0] or key in seen:
+                continue
+            seen.add(key)
+            out.append(self._local_candidate(d))
+        return out
+
+    @staticmethod
+    def _local_candidate(d: dict) -> Candidate:
+        """本地候选 dict → Candidate（与 LLM 候选同形状；shared 留空）。"""
+        genres = [g for g in (d.get("genres") or []) if g]
+        c = Candidate(title=d["title"], artist=d.get("artist") or "", year=d.get("year"),
+                      genres=genres, source=d.get("source") or "local:unknown",
+                      album_id=d.get("album_id"), stars=d.get("stars"))
+        c.breakdown = {"shared": [], "confidence": 1.0,
+                       "why": d.get("why") or "库内确定性候选",
+                       "scene": genres[0] if genres else ""}
+        return c
 
     # ---------------- 理由 ----------------
 

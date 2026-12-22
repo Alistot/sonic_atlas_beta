@@ -36,7 +36,6 @@ from src import config  # noqa: E402
 from src.agent import tools  # noqa: E402
 from src.agent.external import provider_status  # noqa: E402
 from src.agent.llm import LLMError, get_llm  # noqa: E402
-from src.agent.router import route  # noqa: E402
 from src.orchestrator import Orchestrator  # noqa: E402
 from src.export.excel_export import export_reviews  # noqa: E402
 from src.knowledge_base.knowledge_base import KnowledgeBase  # noqa: E402
@@ -92,21 +91,10 @@ def health():
 def chat(body: ChatIn):
     def gen():
         try:
-            routed = route(body.message, llm)
-            yield sse({"type": "intent", "intent": routed["intent"],
-                       "confidence": routed.get("confidence"),
-                       "source": routed.get("source", "rule")})
-            result = dispatch(body.message, body.session_id, routed)
-            reply = result["reply"]
-            task_id = result.get("task_id")
-            if task_id:
-                # 任务标识先于 trace 事件：前端可凭它查询完整轨迹（/api/tasks/{id}/trace）
-                yield sse({"type": "task", "task_id": task_id, "agent": reply.intent})
-            for t in reply.trace:
-                yield sse(t)
-            yield sse({"type": "message", "text": reply.message, "data": reply.data,
-                       "intent": reply.intent, "mode": llm.provider})
-            yield sse({"type": "done", "at": datetime.now().isoformat(timespec="seconds")})
+            # Phase 6：流式编排——trace 事件边执行边推（recommend 流程），
+            # 其余流程保持完成态补发；事件顺序 intent → task → trace* → message → done
+            for ev in orchestrator.stream_dispatch(body.message, body.session_id):
+                yield sse(ev)
         except LLMError as e:
             yield sse({"type": "error", "message": f"模型调用失败：{e}"})
         except Exception as e:  # 兜底：把真实异常回传，不吞
