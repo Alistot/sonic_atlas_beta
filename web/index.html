@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonic Atlas · 私人听觉档案</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%231e2bff'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23dcff3f'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2311110f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@500;700;900&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ── 设计方向：新编辑 / 画廊海报 ─────────────────────────────
+     高饱和钴蓝固定侧栏 + 暖骨白画布 + 酸性黄绿信号色 + 橘红警示色。
+     展示字 Syne（中文思源黑体），正文 Manrope，数据 JetBrains Mono。
+     记忆点：固定在左侧的「档案牌」与主区右上角的酸性圆形。 */
+  :root{
+    --ink:#11110f;
+    --ink-soft:#37352f;
+    --muted:#5a564b;
+    --bone:#f2eee2;
+    --bone-hi:#fbf8ef;
+    --paper:#fffdf6;
+    --rule:rgba(17,17,15,.18);
+    --rule-strong:rgba(17,17,15,.42);
+    --cobalt:#1e2bff;
+    --cobalt-deep:#141fd0;
+    --acid:#dcff3f;
+    --flame:#ff4d1f;
+    --flame-ink:#a82a09;
+    --display:"Syne","Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --sans:"Manrope","Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:"JetBrains Mono","SF Mono","Menlo",monospace;
+    --ease:cubic-bezier(0.16,1,0.3,1);
+    --rail-w:clamp(286px,23vw,330px);
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bone); color:var(--ink);
+    font-family:var(--sans); font-size:14.5px; line-height:1.7;
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+  /* 纸面颗粒：只做氛围，不抢内容 */
+  body::before{
+    content:""; position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.045;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode:multiply;
+  }
+  ::selection{background:var(--acid); color:var(--ink)}
+  button,input,select,textarea{font:inherit; color:inherit}
+  button{cursor:pointer}
+  a{color:inherit}
+  :focus-visible{outline:2px solid var(--flame); outline-offset:2px}
+  .mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+
+  /* ── 总体骨架：左栏固定，右侧独立滚动 ── */
+  .app{
+    position:relative; z-index:2; display:grid;
+    grid-template-columns:var(--rail-w) minmax(0,1fr);
+    height:100dvh;
+  }
+
+  /* ── 左栏：头牌与统计永远留在视野内 ── */
+  .rail{
+    position:relative; height:100dvh; overflow:hidden;
+    display:flex; flex-direction:column; gap:16px;
+    padding:24px 20px 18px;
+    background:
+      radial-gradient(circle at 115% -8%, rgba(220,255,63,.42), transparent 42%),
+      var(--cobalt);
+    color:var(--bone); border-right:2px solid var(--ink);
+  }
+  .rail > *{position:relative; z-index:1}
+  .rail-head{flex:0 0 auto; display:flex; flex-direction:column; gap:18px}
+  .brand-block{min-width:0}
+  .brand{
+    font-family:var(--display); font-weight:800; font-size:clamp(34px,3.1vw,46px);
+    line-height:.86; letter-spacing:-.055em; display:flex; flex-direction:column;
+    text-transform:uppercase; margin:0;
+  }
+  .brand .b-atlas{color:var(--acid)}
+  .sub{
+    margin-top:12px; padding-top:10px; border-top:1px solid rgba(242,238,226,.34);
+    font:500 9px/1.7 var(--mono); letter-spacing:.14em; text-transform:uppercase;
+    color:rgba(242,238,226,.78);
+  }
+  .stats{display:grid; grid-template-columns:1fr 1fr; gap:9px}
+  .stat{
+    min-width:0; padding:11px 11px 10px; border:2px solid var(--ink);
+    display:flex; flex-direction:column; justify-content:space-between; min-height:102px;
+  }
+  .stat b{
+    display:block; font-family:var(--display); font-weight:800; font-size:clamp(30px,3vw,40px);
+    line-height:.88; letter-spacing:-.055em; font-variant-numeric:tabular-nums;
+  }
+  .stat span{
+    display:block; margin-top:8px; font:500 8.5px/1.45 var(--mono);
+    letter-spacing:.09em; text-transform:uppercase;
+  }
+  .stat em{
+    display:block; margin-top:5px; font:400 8.5px/1.35 var(--mono);
+    font-style:normal; letter-spacing:.02em;
+  }
+  .stat-acid{background:var(--acid); color:var(--ink); box-shadow:4px 4px 0 var(--ink)}
+  .stat-acid span{font-weight:600}
+  .stat-ghost{
+    background:rgba(17,17,15,.16); color:var(--bone);
+    border-color:rgba(242,238,226,.72);
+  }
+  .stat-ghost span{color:var(--bone)}
+  .stat-ghost em{color:rgba(242,238,226,.72)}
+
+  .rail-scroll{
+    flex:1 1 auto; min-height:0; overflow-y:auto;
+    display:flex; flex-direction:column; gap:18px; padding-right:2px;
+    scrollbar-width:thin; scrollbar-color:var(--acid) transparent;
+  }
+  .rail-scroll::-webkit-scrollbar{width:6px}
+  .rail-scroll::-webkit-scrollbar-thumb{background:var(--acid); border-radius:99px}
+  .rail-scroll::-webkit-scrollbar-track{background:transparent}
+
+  .lib-stack{display:flex; flex-direction:column; gap:8px}
+  .lib-btn{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    width:100%; min-height:46px; padding:10px 13px;
+    border:2px solid var(--ink); background:var(--acid); color:var(--ink);
+    box-shadow:4px 4px 0 var(--ink);
+    font:700 13px/1.2 var(--sans); text-align:left;
+    transition:transform .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease), color .18s var(--ease);
+  }
+  .lib-btn:hover{transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink); background:var(--bone-hi)}
+  .lib-btn:active{transform:translate(1px,1px); box-shadow:2px 2px 0 var(--ink)}
+  .lib-btn b{
+    font:600 10.5px var(--mono); padding:3px 7px; border-radius:999px;
+    background:var(--ink); color:var(--acid);
+  }
+  .lib-btn-profile{
+    background:var(--bone-hi); color:var(--ink); border-color:var(--ink);
+    box-shadow:4px 4px 0 var(--ink);
+  }
+  .lib-btn-profile b{background:var(--ink); color:var(--bone-hi); font-size:8.5px; letter-spacing:.08em}
+  .lib-btn-profile:hover{background:var(--acid)}
+  .lib-btn-ghost{
+    background:transparent; color:var(--bone); border-color:rgba(242,238,226,.56);
+    box-shadow:none; font-weight:600;
+  }
+  .lib-btn-ghost:hover{background:var(--bone); color:var(--ink); border-color:var(--ink); box-shadow:4px 4px 0 var(--ink); transform:translate(-2px,-2px)}
+  .lib-btn-ghost b{background:var(--acid); color:var(--ink)}
+  .lib-btn-ghost:active{transform:translate(1px,1px); box-shadow:2px 2px 0 var(--ink)}
+
+  .sect-title{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    border-top:1px solid rgba(242,238,226,.3); padding-top:12px; margin-bottom:10px;
+    font:500 9px var(--mono); letter-spacing:.14em; text-transform:uppercase;
+    color:rgba(242,238,226,.8);
+  }
+  .sect-title i{font-style:normal; opacity:.55}
+  .chips{display:flex; flex-direction:column; gap:7px}
+  .chip{
+    display:flex; align-items:flex-start; gap:9px; width:100%; min-height:42px;
+    padding:8px 10px; border:1px solid rgba(242,238,226,.38);
+    border-radius:2px 14px 14px 14px;
+    background:rgba(17,17,15,.12); color:var(--bone);
+    font:500 12px/1.5 var(--sans); text-align:left;
+    transition:transform .16s var(--ease), background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease);
+  }
+  .chip i{font:500 8.5px/1.9 var(--mono); font-style:normal; color:var(--acid); flex:0 0 auto}
+  .chip:hover{background:var(--acid); color:var(--ink); border-color:var(--ink); transform:translateX(3px)}
+  .chip:hover i{color:var(--ink)}
+
+  .export{
+    flex:0 0 auto; margin-top:0; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:12px 13px; text-decoration:none; background:var(--ink); color:var(--acid);
+    border:2px solid var(--ink); box-shadow:4px 4px 0 var(--acid);
+    transition:transform .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease), color .18s var(--ease);
+  }
+  .export:hover{transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--acid); background:var(--bone-hi); color:var(--ink)}
+  .export:active{transform:translate(1px,1px); box-shadow:2px 2px 0 var(--acid)}
+  .export b{display:block; font:700 12.5px/1.3 var(--sans)}
+  .export em{display:block; margin-top:2px; font:400 8.5px var(--mono); font-style:normal; letter-spacing:.1em; opacity:.66}
+  .export i{font:500 20px/1 var(--mono); font-style:normal}
+
+  /* ── 主区 ── */
+  main{
+    position:relative; min-width:0; height:100dvh; overflow:hidden;
+    display:flex; flex-direction:column;
+    background:
+      radial-gradient(circle at 92% -4%, var(--acid) 0 92px, transparent 93px),
+      radial-gradient(circle at 96% 10%, transparent 0 138px, rgba(17,17,15,.12) 139px 141px, transparent 142px),
+      radial-gradient(circle at 3% 102%, rgba(30,43,255,.1) 0 130px, transparent 131px),
+      var(--bone);
+  }
+  /* 顶部滚动字带：海报的“刊头” */
+  .ticker{flex:0 0 auto; height:30px; overflow:hidden; background:var(--ink); color:var(--acid); border-bottom:1px solid var(--ink)}
+  .ticker-track{
+    display:flex; align-items:center; gap:26px; width:max-content; height:30px;
+    white-space:nowrap; animation:ticker 30s linear infinite;
+    font:500 9.5px var(--mono); letter-spacing:.14em; text-transform:uppercase;
+  }
+  .ticker-track span{display:inline-flex; align-items:center; gap:26px}
+  .ticker-track i{font-style:normal; color:var(--bone)}
+  @keyframes ticker{from{transform:translateX(0)} to{transform:translateX(-50%)}}
+
+  .topbar{
+    flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:10px 30px; border-bottom:1px solid var(--rule);
+    background:rgba(242,238,226,.78); backdrop-filter:blur(8px);
+    font:500 9.5px var(--mono); letter-spacing:.06em; color:var(--ink-soft);
+    position:relative; z-index:5;
+  }
+  .status{display:flex; align-items:center; gap:8px; min-width:0}
+  #llm-status{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52vw; text-transform:uppercase}
+  .dot{flex:0 0 auto; width:8px; height:8px; border-radius:50%; background:var(--cobalt); animation:pulse 2.3s ease-out infinite}
+  .dot.off{background:var(--flame); animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(30,43,255,.42)} 70%{box-shadow:0 0 0 7px rgba(30,43,255,0)} 100%{box-shadow:0 0 0 0 rgba(30,43,255,0)}}
+  .top-meta{display:flex; align-items:center; gap:8px; flex:0 0 auto}
+  .issue{border:1px solid var(--ink); padding:3px 7px; font-size:8.5px; letter-spacing:.1em; background:var(--paper)}
+  #tool-count{color:var(--muted); font-size:9px}
+
+  .thread{flex:1 1 auto; min-height:0; overflow-y:auto; padding:32px 32px 14px; position:relative}
+  .thread::-webkit-scrollbar{width:9px}
+  .thread::-webkit-scrollbar-thumb{background:var(--ink); border:2px solid var(--bone)}
+  .thread::-webkit-scrollbar-track{background:transparent}
+  .thread-inner{max-width:850px; margin:0 auto; display:flex; flex-direction:column; gap:26px; padding-bottom:10px}
+
+  /* ── 开场：大字 + 黑胶盘面 ── */
+  .welcome{
+    display:grid; grid-template-columns:minmax(0,1fr) 218px; gap:24px; align-items:center;
+    padding:10px 0 20px; border-bottom:2px solid var(--ink);
+    animation:rise .7s var(--ease) both;
+  }
+  .eyebrow{display:flex; align-items:center; gap:9px; margin-bottom:16px; font:500 9px var(--mono); letter-spacing:.13em; text-transform:uppercase}
+  .eyebrow b{background:var(--ink); color:var(--acid); padding:3px 6px; font-weight:500; letter-spacing:.08em}
+  .welcome h1{
+    margin:0 0 18px; font-family:var(--display); font-weight:900;
+    font-size:clamp(44px,6vw,80px); line-height:.96; letter-spacing:-.055em;
+  }
+  .welcome h1 .hl{
+    display:inline-block; margin-top:6px; padding:0 .07em .03em;
+    background:var(--acid); border:2px solid var(--ink); box-shadow:5px 5px 0 var(--ink);
+    transform:rotate(-1.1deg);
+  }
+  .welcome p{max-width:47ch; margin:0 0 16px; font-size:14.5px; line-height:1.85; color:var(--ink-soft)}
+  .welcome-tags{display:flex; flex-wrap:wrap; gap:6px}
+  .welcome-tags span{
+    font:500 8.5px var(--mono); letter-spacing:.08em; text-transform:uppercase;
+    border:1px solid var(--ink); border-radius:999px; padding:4px 8px; background:var(--paper);
+  }
+  .welcome-art{position:relative; width:218px; height:218px; justify-self:end}
+  .orbit{position:absolute; inset:-7px; border:1px dashed var(--ink); border-radius:50%; opacity:.4}
+  .orbit-b{
+    inset:-19px; border:2px solid var(--flame); border-radius:0; opacity:1;
+    clip-path:polygon(50% 50%, 50% 0, 100% 0, 100% 50%); transform:rotate(18deg);
+  }
+  .disc{
+    position:absolute; inset:10px; border-radius:50%; border:2px solid var(--ink);
+    background:conic-gradient(from 205deg, var(--cobalt) 0 24%, var(--ink) 24% 43%, var(--acid) 43% 58%, var(--ink) 58% 82%, var(--cobalt) 82% 100%);
+    box-shadow:8px 8px 0 var(--ink); animation:spin 34s linear infinite;
+  }
+  .disc::before{content:""; position:absolute; inset:32%; border-radius:50%; background:var(--bone); border:2px solid var(--ink)}
+  .disc::after{
+    content:"ATLAS"; position:absolute; inset:0; display:grid; place-items:center;
+    font:800 10px var(--display); letter-spacing:.14em; color:var(--ink); padding-top:1px;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ── 消息 ── */
+  .msg-user{display:flex; justify-content:flex-end; animation:rise .45s var(--ease) both}
+  .msg-user p{
+    margin:0; max-width:min(78%,640px); padding:11px 16px;
+    background:var(--ink); color:var(--bone-hi); border:2px solid var(--ink);
+    border-radius:16px 16px 2px 16px; box-shadow:4px 4px 0 var(--cobalt);
+    font-size:14.5px; line-height:1.75; white-space:pre-wrap; word-break:break-word;
+  }
+  .msg-agent{position:relative; padding-top:20px; border-top:1px solid var(--rule); animation:rise .45s var(--ease) both}
+  .msg-agent .who{
+    display:inline-flex; align-items:center; gap:7px; margin-bottom:11px;
+    padding:3px 8px; background:var(--acid); color:var(--ink); border:1px solid var(--ink);
+    font:600 9px var(--mono); letter-spacing:.13em; text-transform:uppercase;
+  }
+  .msg-agent .who::before{content:""; width:5px; height:5px; background:var(--ink)}
+  .msg-agent .body{
+    white-space:pre-wrap; word-break:break-word; max-width:68ch;
+    font-size:15.2px; line-height:1.93; color:var(--ink);
+  }
+  .msg-agent .body a{color:var(--cobalt-deep); text-decoration-thickness:1px; text-underline-offset:3px}
+  .msg-agent.notice{border-top-style:dashed}
+  .msg-agent.notice .who{background:var(--paper); color:var(--ink)}
+  .msg-agent.notice.err .who{background:var(--flame); color:var(--paper); border-color:var(--flame)}
+  .msg-agent.notice.err .body{color:var(--flame-ink)}
+
+  .srcs{margin-top:9px; font:500 9.5px/1.7 var(--mono); letter-spacing:.04em; color:var(--muted)}
+  .srcs a{color:var(--cobalt-deep); text-decoration:none; border-bottom:1px solid var(--cobalt); padding-bottom:1px}
+  .srcs a:hover{border-color:var(--flame); color:var(--flame-ink)}
+
+  /* ── 计划栏 ── */
+  .plan{
+    margin-top:16px; max-width:700px; padding:13px 15px 12px;
+    background:var(--paper); border:1px solid var(--ink); box-shadow:4px 4px 0 var(--ink);
+  }
+  .plan-head{display:flex; align-items:center; flex-wrap:wrap; gap:9px; padding-bottom:10px; margin-bottom:10px; border-bottom:1px solid var(--rule)}
+  .plan-head b{font:600 8.5px var(--mono); letter-spacing:.12em; background:var(--cobalt); color:var(--bone); padding:3px 7px}
+  .plan-head span{font:500 9.5px/1.5 var(--mono); letter-spacing:.03em; color:var(--ink-soft)}
+  .plan-list{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 18px}
+  .plan-list li{display:flex; gap:7px; font-size:11.5px; line-height:1.55; color:var(--ink-soft)}
+  .plan-list .pn{flex:0 0 auto; font:500 9px/1.7 var(--mono); color:var(--flame-ink)}
+
+  /* ── 推荐卡：大序号 + 细规则线 ── */
+  .cards{margin:18px 0 0; display:flex; flex-direction:column; border-top:2px solid var(--ink)}
+  .card{
+    position:relative; display:grid; grid-template-columns:74px minmax(0,1fr); gap:16px;
+    padding:21px 2px; border-bottom:1px solid var(--ink);
+    transition:background .24s var(--ease), padding .24s var(--ease);
+    animation:rise .5s var(--ease) both;
+  }
+  .card:hover{background:var(--paper); padding-left:12px; padding-right:12px}
+  .card .rank{
+    font-family:var(--display); font-weight:800; font-size:44px; line-height:.82;
+    letter-spacing:-.065em; color:var(--ink); opacity:.22; font-variant-numeric:tabular-nums;
+    transition:opacity .2s, color .2s;
+  }
+  .card:hover .rank{opacity:1; color:var(--flame)}
+  .card .cbody{min-width:0}
+  .card h4{margin:0; font-family:var(--display); font-weight:700; font-size:clamp(20px,2.4vw,25px); line-height:1.14; letter-spacing:-.035em}
+  .card .meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:9px; font:500 9.5px var(--mono); letter-spacing:.07em; text-transform:uppercase; color:var(--muted)}
+  .card .meta .sep{opacity:.45}
+  .card .tag{font:500 9px var(--mono); letter-spacing:.02em; text-transform:none; border:1px solid var(--ink); border-radius:999px; padding:2px 8px; color:var(--ink)}
+  .card .tag.same{background:var(--ink); color:var(--acid)}
+  .card .intro{font-size:14px; line-height:1.85; margin:12px 0 0; max-width:62ch; color:var(--ink)}
+  .card .why{margin-top:12px; padding:10px 12px; max-width:62ch; background:var(--acid); border:1px solid var(--ink); font-size:12.5px; line-height:1.7; color:var(--ink)}
+  .card .act{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px}
+  .fb{
+    font:600 11px var(--sans); min-height:40px; padding:7px 14px;
+    border:1px solid var(--ink); border-radius:999px; background:transparent; color:var(--ink);
+    transition:transform .15s var(--ease), background .15s var(--ease), color .15s var(--ease);
+  }
+  .fb:hover{background:var(--ink); color:var(--acid); transform:translateY(-1px)}
+  .fb[disabled]{opacity:.55; cursor:default; transform:none}
+  .fb.done{background:var(--acid); color:var(--ink)}
+
+  .follow{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:17px}
+  .follow .lbl{font:500 9px var(--mono); letter-spacing:.13em; text-transform:uppercase; color:var(--muted); margin-right:2px}
+  .follow button{
+    font:600 12px var(--sans); min-height:40px; padding:8px 14px;
+    border:1px solid var(--ink); border-radius:999px; background:var(--paper); color:var(--ink);
+    transition:transform .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease);
+  }
+  .follow button::after{content:"↗"; margin-left:6px; color:var(--flame-ink); font-family:var(--mono)}
+  .follow button:hover{background:var(--acid); transform:translateY(-2px); box-shadow:3px 3px 0 var(--ink)}
+
+  .trace{margin-top:14px; font-size:10.5px; color:var(--muted)}
+  .trace summary{
+    display:inline-flex; align-items:center; gap:6px; list-style:none; cursor:pointer; user-select:none;
+    border:1px solid var(--rule-strong); border-radius:999px; padding:5px 11px;
+    font:500 9px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft);
+  }
+  .trace summary::-webkit-details-marker{display:none}
+  .trace summary::before{content:"+"; color:var(--flame-ink); font-size:11px}
+  .trace[open] summary::before{content:"–"}
+  .trace ol{margin:10px 0 0; padding:10px 12px; list-style:none; display:flex; flex-direction:column; gap:5px; border-left:2px solid var(--ink); background:rgba(255,253,246,.6)}
+  .trace li{font:400 10.5px/1.55 var(--mono); color:var(--ink-soft)}
+  .trace li i{font-style:normal; color:var(--cobalt-deep); margin-right:7px}
+
+  .typing{display:inline-flex; align-items:center; gap:5px; font:500 10.5px var(--mono); color:var(--muted)}
+  .typing span{width:6px; height:6px; border-radius:50%; background:var(--cobalt); animation:dotbounce 1s infinite}
+  .typing span:nth-child(2){animation-delay:.15s}
+  .typing span:nth-child(3){animation-delay:.3s}
+  @keyframes dotbounce{0%,60%,100%{transform:translateY(0); opacity:.3} 30%{transform:translateY(-4px); opacity:1}}
+  @keyframes rise{from{opacity:0; transform:translateY(12px)} to{opacity:1; transform:none}}
+
+  /* ── 输入区 ── */
+  .composer{flex:0 0 auto; border-top:2px solid var(--ink); padding:14px 30px 18px; background:rgba(242,238,226,.94)}
+  .composer-inner{
+    max-width:850px; margin:0 auto; display:flex; align-items:flex-end; gap:10px;
+    padding:10px 10px 10px 14px; background:var(--paper); border:2px solid var(--ink);
+    border-radius:14px 14px 14px 4px; box-shadow:5px 5px 0 var(--ink);
+    transition:box-shadow .18s var(--ease), transform .18s var(--ease);
+  }
+  .composer-inner:focus-within{box-shadow:5px 5px 0 var(--cobalt); transform:translate(-1px,-1px)}
+  textarea{
+    flex:1; min-width:0; min-height:26px; max-height:150px; padding:4px 2px;
+    border:0; outline:none; resize:none; background:transparent; color:var(--ink);
+    font-size:14.5px; line-height:1.65;
+  }
+  textarea::placeholder{color:var(--muted); opacity:.85}
+  .send{
+    flex:0 0 auto; min-width:78px; height:42px; padding:0 15px;
+    display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    border:2px solid var(--ink); border-radius:10px; background:var(--cobalt); color:var(--bone-hi);
+    font:700 12.5px var(--sans); transition:transform .15s var(--ease), background .15s var(--ease), color .15s var(--ease);
+  }
+  .send i{font-style:normal; font-family:var(--mono); font-size:12px}
+  .send:hover{background:var(--acid); color:var(--ink); transform:translate(-1px,-1px)}
+  .send:active{transform:translate(1px,1px)}
+  .send:disabled{opacity:.45; cursor:default; transform:none}
+  .hint{
+    max-width:850px; margin:9px auto 0; display:flex; justify-content:space-between; gap:12px;
+    font:500 8.5px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+  }
+
+  /* ── 抽屉 ── */
+  .scrim{
+    position:fixed; inset:0; z-index:40; background:rgba(12,12,11,.56);
+    backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .24s var(--ease);
+  }
+  .scrim.on{opacity:1; pointer-events:auto}
+  .pref-form{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px}
+  .pref-form input[type=text]{flex:1 1 180px; min-width:0}
+  .pref-form select{font:600 12px var(--mono); border:1px solid var(--ink); background:var(--paper); padding:7px 8px}
+  .pref-card{border:1px solid var(--ink); background:var(--paper); padding:12px 14px; margin-bottom:10px; box-shadow:3px 3px 0 var(--ink)}
+  .pref-card.is-off{opacity:.55; box-shadow:none}
+  .pref-card .pref-say{font:600 14px/1.5 var(--body); margin:0 0 8px; white-space:pre-wrap; word-break:break-word}
+  .pref-card .pref-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px; font:600 10.5px var(--mono)}
+  .pref-card .pref-meta .badge{font:600 10px var(--mono); padding:2px 6px; border:1px solid var(--ink)}
+  .pref-card .pref-meta .badge.neg{background:#ffd9d0}
+  .pref-card .pref-meta .badge.pos{background:var(--acid)}
+  .pref-card .pref-meta .badge.off{background:#eee; color:#666}
+  .pref-card .pref-act{margin-left:auto; display:flex; gap:6px}
+  .pref-card .pref-act button{font:600 11px var(--mono); border:1px solid var(--ink); background:transparent; padding:4px 8px; cursor:pointer}
+  .pref-card .pref-act button:hover{background:var(--ink); color:var(--acid)}
+  .pref-note{font:500 11.5px/1.5 var(--body); opacity:.7; margin:0 0 12px}
+
+  /* ── 录入回执卡 ── */
+  .receipt{margin-top:2px; max-width:700px; background:var(--paper); border:2px solid var(--ink); box-shadow:6px 6px 0 var(--ink); animation:rise .5s var(--ease) both}
+  .receipt-top{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:var(--ink); color:var(--bone); font:600 9px var(--mono); letter-spacing:.13em; text-transform:uppercase}
+  .receipt-top .stamp{display:inline-flex; align-items:center; gap:6px; background:var(--acid); color:var(--ink); padding:3px 8px}
+  .receipt-top .stamp::before{content:""; width:5px; height:5px; background:var(--ink)}
+  .receipt-top .stamp.is-refresh{background:var(--bone)}
+  .receipt-top .rid{color:rgba(242,238,226,.72)}
+  .receipt-main{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; padding:16px 16px 13px}
+  .receipt-kicker{font:500 8.5px var(--mono); letter-spacing:.11em; text-transform:uppercase; color:var(--muted); margin-bottom:6px}
+  .receipt h3{margin:0; font-family:var(--display); font-weight:800; font-size:clamp(21px,2.7vw,29px); line-height:1.08; letter-spacing:-.04em; word-break:break-word}
+  .receipt .rc-artist{margin-top:6px; font-size:13px; font-weight:700; color:var(--ink-soft)}
+  .receipt .rc-meta{margin-top:8px; font:500 9.5px/1.7 var(--mono); letter-spacing:.05em; text-transform:uppercase; color:var(--muted)}
+  .receipt .rc-tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:9px}
+  .receipt .rc-tags span{font:600 9.5px var(--mono); letter-spacing:.02em; border:1px solid var(--rule-strong); padding:3px 8px; color:var(--ink-soft); border-radius:999px}
+  .receipt .rc-tags span.genre{background:var(--acid); border-color:var(--ink); color:var(--ink)}
+  .rc-score{flex:0 0 auto; min-width:98px; padding:8px 10px; text-align:right; background:var(--acid); border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); align-self:start}
+  .rc-score span{display:block; font:600 7.5px var(--mono); letter-spacing:.09em}
+  .rc-score b{display:block; font-family:var(--display); font-weight:800; font-size:34px; line-height:1; letter-spacing:-.05em; margin-top:4px; font-variant-numeric:tabular-nums}
+  .rc-score em{font:500 8.5px var(--mono); font-style:normal; letter-spacing:.08em}
+  .rc-score.is-empty{background:var(--bone)}
+  .rc-score.is-empty b{font-size:22px; color:var(--muted); margin-top:7px}
+  .rc-lower{padding:0 16px 14px}
+  .rc-quote{margin:0 0 10px; padding:10px 12px; border-left:3px solid var(--cobalt); background:var(--bone); font-size:13px; line-height:1.8; color:var(--ink-soft); white-space:pre-wrap; word-break:break-word}
+  .rc-quote b{display:block; font:600 8px var(--mono); letter-spacing:.11em; text-transform:uppercase; color:var(--muted); margin-bottom:4px}
+  .rc-complaint{margin:0 0 10px; font-size:12.5px; line-height:1.7; color:var(--flame-ink)}
+  .rc-note{margin:10px 0 0; font:500 10px/1.65 var(--mono); color:var(--muted)}
+
+  /* ── 用户画像面板 ── */
+  .top-profile{display:none; align-items:center; min-height:34px; padding:5px 10px; border:1.5px solid var(--ink); background:var(--acid); color:var(--ink); font:700 11px/1 var(--sans); white-space:nowrap; box-shadow:2px 2px 0 var(--ink)}
+  .pf-scrim{position:fixed; inset:0; z-index:51; background:rgba(17,17,15,.6); backdrop-filter:blur(3px); opacity:0; transition:opacity .25s var(--ease)}
+  .pf-scrim.on{opacity:1}
+  .pf-panel{position:fixed; z-index:52; left:50%; top:50%; width:min(980px,94vw); max-height:92dvh; display:flex; flex-direction:column; background:var(--bone); border:2px solid var(--ink); box-shadow:10px 10px 0 var(--ink); transform:translate(-50%,-46%) scale(.98); opacity:0; pointer-events:none; transition:transform .3s var(--ease), opacity .25s var(--ease)}
+  .pf-panel.on{transform:translate(-50%,-50%) scale(1); opacity:1; pointer-events:auto}
+  .pf-head{flex:0 0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:18px 22px 16px; background:var(--cobalt); background-image:radial-gradient(circle at 105% -20%, rgba(220,255,63,.55), transparent 45%); color:var(--bone); border-bottom:2px solid var(--ink)}
+  .pf-kicker{font:600 9px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--acid)}
+  .pf-head h2{margin:7px 0 0; font-family:var(--display); font-weight:800; font-size:clamp(24px,3.4vw,36px); line-height:1; letter-spacing:-.045em}
+  .pf-head-sub{margin:8px 0 0; font-size:11.5px; line-height:1.6; color:rgba(242,238,226,.82); max-width:56ch}
+  .pf-head-act{display:flex; align-items:center; gap:10px; flex:0 0 auto}
+  .pf-head-act .btn-ghost{background:var(--bone); border-color:var(--ink); color:var(--ink)}
+  .pf-head-act .btn-ghost:hover{background:var(--acid)}
+  .pf-head-act .btn-ghost[disabled]{opacity:.6; cursor:default}
+  .pf-body{flex:1 1 auto; min-height:0; overflow-y:auto; padding:20px 22px 28px; scrollbar-width:thin}
+  .pf-body::-webkit-scrollbar{width:8px}
+  .pf-body::-webkit-scrollbar-thumb{background:var(--ink)}
+  .pf-portrait{position:relative; padding:16px 18px 16px 23px; background:var(--paper); border:2px solid var(--ink); box-shadow:5px 5px 0 var(--ink)}
+  .pf-portrait::before{content:""; position:absolute; left:0; top:0; bottom:0; width:7px; background:var(--acid); border-right:2px solid var(--ink)}
+  .pf-portrait-label{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:9px; font:600 8.5px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--muted)}
+  .pf-portrait-label b{background:var(--ink); color:var(--acid); padding:2px 7px; letter-spacing:.1em}
+  .pf-portrait-text{font-size:14.5px; line-height:1.95; color:var(--ink); white-space:pre-wrap; word-break:break-word; margin:0}
+  .pf-portrait.is-loading .pf-portrait-text{color:var(--muted)}
+  .pf-note{margin:9px 0 0; font:500 10px/1.6 var(--mono); color:var(--muted)}
+  .pf-stats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px}
+  .pf-stat{padding:11px 12px; border:2px solid var(--ink); background:var(--paper)}
+  .pf-stat.acid{background:var(--acid); box-shadow:4px 4px 0 var(--ink)}
+  .pf-stat b{display:block; font-family:var(--display); font-weight:800; font-size:clamp(25px,3vw,34px); line-height:.9; letter-spacing:-.05em; font-variant-numeric:tabular-nums}
+  .pf-stat span{display:block; margin-top:7px; font:600 8px var(--mono); letter-spacing:.09em; text-transform:uppercase; color:var(--ink-soft)}
+  .pf-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:18px}
+  .pf-card{border:1px solid var(--ink); background:var(--paper); padding:14px 15px 15px; min-width:0}
+  .pf-card.wide{grid-column:1 / -1}
+  .pf-card h4{margin:0 0 11px; padding-bottom:7px; border-bottom:2px solid var(--ink); display:flex; justify-content:space-between; align-items:baseline; gap:8px; font:700 11px var(--mono); letter-spacing:.11em; text-transform:uppercase}
+  .pf-card h4 i{font-style:normal; font-weight:500; font-size:8.5px; color:var(--muted); letter-spacing:.04em}
+  .pf-card h4 button{border:0; background:transparent; padding:0; font:600 9.5px var(--mono); color:var(--cobalt-deep); text-decoration:underline; text-underline-offset:3px; cursor:pointer}
+  .pf-bar-row{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; margin-bottom:9px; font-size:12px}
+  .pf-bar-row:last-child{margin-bottom:0}
+  .pf-bar-name{font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .pf-bar-val{font:600 10px var(--mono); color:var(--ink-soft); white-space:nowrap}
+  .pf-bar-track{grid-column:1 / -1; height:7px; border:1px solid var(--ink); background:var(--bone); position:relative; overflow:hidden}
+  .pf-bar-track i{display:block; height:100%; background:var(--cobalt)}
+  .pf-bar-row.neg .pf-bar-track i{background:var(--flame)}
+  .pf-tagwrap{display:flex; flex-wrap:wrap; gap:7px}
+  .pf-tag{font:600 10.5px var(--mono); padding:4px 9px; border:1px solid var(--ink); background:var(--bone); color:var(--ink); border-radius:999px}
+  .pf-tag.hot{background:var(--acid)}
+  .pf-tag.neg{background:#ffe7df; border-color:var(--flame-ink); color:var(--flame-ink)}
+  .pf-mem{display:flex; align-items:flex-start; gap:9px; padding:9px 0; border-bottom:1px solid var(--rule); font-size:12.5px; line-height:1.7}
+  .pf-mem:last-child{border-bottom:0; padding-bottom:0}
+  .pf-mem .pol{flex:0 0 auto; margin-top:2px; font:600 8.5px var(--mono); padding:2px 6px; border:1px solid var(--ink); background:var(--acid)}
+  .pf-mem .pol.neg{background:#ffd9d0}
+  .pf-mem small{display:block; margin-top:2px; font:500 9.5px var(--mono); color:var(--muted)}
+  .pf-empty{font-size:12px; line-height:1.7; color:var(--muted); margin:0}
+  .pf-list{display:flex; flex-direction:column; gap:6px; font-size:12px; line-height:1.65; margin:0; padding:0; list-style:none}
+  .pf-list li{padding-left:12px; position:relative}
+  .pf-list li::before{content:"—"; position:absolute; left:0; color:var(--flame-ink)}
+  .pf-foot{margin:16px 0 0; font:500 10px/1.65 var(--mono); color:var(--muted)}
+  .drawer{
+    position:fixed; top:0; right:0; bottom:0; z-index:41; width:min(620px,96vw);
+    display:flex; flex-direction:column; background:var(--bone);
+    border-left:2px solid var(--ink); box-shadow:-20px 0 0 rgba(17,17,15,.16), -28px 0 60px rgba(17,17,15,.22);
+    transform:translateX(103%); transition:transform .32s var(--ease);
+  }
+  .drawer.on{transform:none}
+  .dhead{flex:0 0 auto; padding:18px 20px 14px; background:var(--acid); border-bottom:2px solid var(--ink)}
+  .dhead-top{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:13px}
+  .d-kicker{font:600 9px var(--mono); letter-spacing:.13em; text-transform:uppercase; color:var(--ink)}
+  .d-kicker span{display:inline-block; margin-left:7px; padding:2px 6px; background:var(--ink); color:var(--acid)}
+  .dclose{
+    width:44px; height:44px; display:grid; place-items:center; flex:0 0 auto;
+    border:2px solid var(--ink); border-radius:50%; background:var(--bone-hi); color:var(--ink);
+    font:500 22px/1 var(--mono); transition:transform .18s var(--ease), background .18s var(--ease), color .18s var(--ease);
+  }
+  .dclose:hover{background:var(--ink); color:var(--acid); transform:rotate(90deg)}
+  .dtabs{display:flex; flex-wrap:wrap; gap:8px}
+  .dtab{
+    min-height:42px; padding:8px 13px; display:inline-flex; align-items:center; gap:8px;
+    border:2px solid var(--ink); background:transparent; color:var(--ink);
+    font:700 12.5px var(--sans); transition:background .16s var(--ease), color .16s var(--ease), transform .16s var(--ease);
+  }
+  .dtab b{font:600 9.5px var(--mono); padding:2px 6px; background:var(--ink); color:var(--acid)}
+  .dtab:hover{transform:translate(-1px,-1px); box-shadow:3px 3px 0 var(--ink)}
+  .dtab.is-on{background:var(--ink); color:var(--acid)}
+  .dtab.is-on b{background:var(--acid); color:var(--ink)}
+
+  .dctl{flex:0 0 auto; display:flex; gap:8px; padding:12px 18px; border-bottom:1px solid var(--rule); background:var(--bone)}
+  .dctl input,.dctl select{
+    min-height:42px; padding:8px 10px; border:1px solid var(--ink); border-radius:0;
+    background:var(--paper); color:var(--ink); font-size:12.5px;
+  }
+  .dctl input{flex:1; min-width:0}
+  .dctl select{flex:0 0 auto; max-width:130px; font-weight:600}
+  .dctl input:focus,.dctl select:focus{outline:2px solid var(--cobalt); outline-offset:-1px}
+
+  .dbody{flex:1 1 auto; min-height:0; overflow-y:auto; padding:8px 18px 28px; scrollbar-width:thin}
+  .dbody::-webkit-scrollbar{width:8px}
+  .dbody::-webkit-scrollbar-thumb{background:var(--ink)}
+
+  .row{
+    display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%;
+    padding:13px 8px; border:0; border-bottom:1px solid var(--rule); background:transparent;
+    text-align:left; color:var(--ink);
+    transition:background .16s var(--ease), padding .16s var(--ease);
+  }
+  button.row{cursor:pointer}
+  .row:hover{background:var(--paper); padding-left:14px; padding-right:10px}
+  .row .main{min-width:0; flex:1; display:block}
+  .row .ti{display:block; font-family:var(--display); font-weight:700; font-size:16px; line-height:1.25; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .row .me{display:block; margin-top:4px; font:500 10px var(--mono); letter-spacing:.03em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .row .st{flex:0 0 auto; font:700 13px var(--mono); letter-spacing:-.02em; color:var(--ink); background:var(--acid); border:1px solid var(--ink); padding:4px 8px; font-variant-numeric:tabular-nums}
+  .row .st.unrated{background:transparent; color:var(--muted); border-color:var(--rule-strong); font-weight:500}
+
+  /* 评价管理列表 */
+  .rev-row{display:flex; align-items:stretch; gap:8px; border-bottom:1px solid var(--rule); transition:background .16s var(--ease)}
+  .rev-row:hover{background:var(--paper)}
+  .row-open{
+    flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:4px;
+    padding:14px 4px 14px 8px; border:0; background:transparent; text-align:left; color:var(--ink);
+  }
+  .row-open:hover{padding-left:12px}
+  .rev-line1{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; min-width:0}
+  .rev-album{font-family:var(--display); font-weight:700; font-size:15.5px; letter-spacing:-.02em; line-height:1.2}
+  .rev-artist{font:500 10px var(--mono); color:var(--muted)}
+  .rev-snippet{
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+    font-size:12.5px; line-height:1.65; color:var(--ink-soft); max-width:46ch;
+  }
+  .rev-meta{font:400 9px var(--mono); letter-spacing:.03em; color:var(--muted)}
+  .rev-side{flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; justify-content:center; gap:5px; padding:10px 4px 10px 0}
+  .rev-stars{font:700 13px var(--mono); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+  .badge{display:inline-block; font:600 8px var(--mono); letter-spacing:.09em; text-transform:uppercase; padding:2px 6px; border:1px solid var(--ink); white-space:nowrap}
+  .badge-live{background:var(--acid); color:var(--ink)}
+  .badge-old{background:transparent; color:var(--muted); border-color:var(--rule-strong)}
+  .rev-del{
+    min-height:36px; padding:6px 10px; border:1px solid var(--flame-ink); border-radius:999px;
+    background:transparent; color:var(--flame-ink); font:600 10.5px var(--sans);
+    transition:background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
+  }
+  .rev-del:hover{background:var(--flame); border-color:var(--flame); color:var(--paper)}
+
+  /* 加载 / 空 / 错误 */
+  .state-box{
+    display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+    padding:26px 10px; color:var(--muted); font-size:12.5px; line-height:1.75;
+  }
+  .state-box b{font-family:var(--display); font-size:18px; color:var(--ink); letter-spacing:-.02em}
+  .state-box.compact{padding:16px 2px; border:1px dashed var(--rule-strong); padding-left:12px; margin-top:8px}
+  .skel{display:flex; flex-direction:column; gap:10px; padding:16px 4px}
+  .skel i{display:block; height:46px; background:linear-gradient(90deg, rgba(17,17,15,.08), rgba(17,17,15,.03), rgba(17,17,15,.08)); background-size:220% 100%; animation:shimmer 1.4s infinite}
+  @keyframes shimmer{from{background-position:120% 0} to{background-position:-120% 0}}
+  .btn-ghost{
+    min-height:40px; padding:8px 14px; border:1px solid var(--ink); border-radius:999px;
+    background:var(--paper); color:var(--ink); font:600 11.5px var(--sans);
+  }
+  .btn-ghost:hover{background:var(--acid)}
+
+  /* 专辑详情 */
+  .detail{padding:6px 2px 22px}
+  .back-btn{
+    display:inline-flex; align-items:center; gap:6px; min-height:38px; padding:6px 12px 6px 0;
+    border:0; background:transparent; color:var(--ink-soft); font:600 11px var(--mono); letter-spacing:.06em; text-transform:uppercase;
+  }
+  .back-btn:hover{color:var(--cobalt-deep); text-decoration:underline; text-underline-offset:3px}
+  .detail-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-top:8px}
+  .detail-kicker{font:500 8.5px var(--mono); letter-spacing:.12em; color:var(--muted); margin-bottom:7px}
+  .detail h3{margin:0; font-family:var(--display); font-weight:800; font-size:clamp(25px,3.2vw,34px); line-height:1.06; letter-spacing:-.045em}
+  .detail .by{margin-top:6px; font-size:12px; color:var(--ink-soft)}
+  .score-badge{
+    flex:0 0 auto; min-width:92px; padding:8px 10px; text-align:right;
+    background:var(--acid); border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink);
+  }
+  .score-badge span{display:block; font:600 7.5px var(--mono); letter-spacing:.09em; color:var(--ink)}
+  .score-badge b{display:block; font-family:var(--display); font-weight:800; font-size:32px; line-height:1; letter-spacing:-.05em; margin-top:4px; font-variant-numeric:tabular-nums}
+  .score-badge em{font:500 8.5px var(--mono); font-style:normal; letter-spacing:.08em}
+  .score-badge.is-empty{background:var(--paper); box-shadow:4px 4px 0 var(--ink)}
+  .score-badge.is-empty b{font-size:26px; color:var(--muted)}
+
+  .kv{display:grid; grid-template-columns:86px minmax(0,1fr); gap:7px 14px; margin:18px 0 0; padding:13px 0; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); font-size:12.5px}
+  .kv dt{color:var(--muted); font:500 9px/1.8 var(--mono); letter-spacing:.08em; text-transform:uppercase; margin:0}
+  .kv dd{margin:0; color:var(--ink); line-height:1.65; word-break:break-word}
+
+  .detail-section{margin-top:20px}
+  .sect-title-dark{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-bottom:7px; border-bottom:2px solid var(--ink); margin-bottom:10px;
+    font:700 11px var(--mono); letter-spacing:.12em; text-transform:uppercase;
+  }
+  .sect-title-dark i{font-style:normal; font-weight:500; color:var(--muted); font-size:9px}
+  .rev-note{margin:0 0 10px; font-size:11px; line-height:1.65; color:var(--muted)}
+  .rev-list{display:flex; flex-direction:column; gap:10px}
+  .rev-card{padding:12px 13px; border:1px solid var(--rule-strong); background:var(--paper)}
+  .rev-card.is-current{border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); background:var(--bone-hi)}
+  .rev-card-top{display:flex; flex-wrap:wrap; align-items:center; gap:7px 9px}
+  .rev-card-top time{font:400 9px var(--mono); color:var(--muted); margin-left:auto}
+  .rev-card-top .rev-del{min-height:32px; padding:4px 10px; font-size:10px}
+  .rev-quote{margin:11px 0 0; font-size:13.5px; line-height:1.85; color:var(--ink); white-space:pre-wrap; word-break:break-word}
+  .rev-empty{padding:16px 12px; border:1px dashed var(--rule-strong); font-size:12.5px; color:var(--muted)}
+  .dims{display:flex; flex-wrap:wrap; gap:6px; margin-top:11px}
+  .dim{font:600 9.5px var(--mono); padding:3px 8px; border-radius:999px; border:1px solid var(--rule-strong); background:transparent; color:var(--ink-soft)}
+  .dim.up{color:#121aa8; border-color:var(--cobalt); background:#e9ebff}
+  .dim.down{color:var(--flame-ink); border-color:var(--flame); background:#ffe7df}
+
+  .danger-row{margin-top:22px; padding-top:15px; border-top:1px solid var(--rule)}
+  .danger{
+    min-height:42px; padding:9px 14px; border:1px solid var(--flame-ink); border-radius:999px;
+    background:transparent; color:var(--flame-ink); font:700 11.5px var(--sans);
+    transition:background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
+  }
+  .danger:hover{background:var(--flame); border-color:var(--flame); color:var(--paper)}
+  .dnote{margin-top:8px; font-size:10.5px; line-height:1.65; color:var(--muted)}
+
+  /* ── 弹窗与提示 ── */
+  .modal-scrim{
+    position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:20px;
+    background:rgba(12,12,11,.64); backdrop-filter:blur(4px);
+  }
+  .modal{
+    width:min(460px,100%); padding:22px 22px 18px; background:var(--bone);
+    border:2px solid var(--ink); box-shadow:9px 9px 0 var(--acid);
+    animation:pop .24s var(--ease) both;
+  }
+  @keyframes pop{from{opacity:0; transform:translateY(10px) scale(.985)} to{opacity:1; transform:none}}
+  .modal-kicker{font:600 9px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--flame-ink); margin-bottom:10px}
+  .modal h2{margin:0 0 10px; font-family:var(--display); font-weight:800; font-size:26px; line-height:1.12; letter-spacing:-.04em}
+  .modal p{margin:0 0 18px; font-size:13px; line-height:1.8; color:var(--ink-soft); white-space:pre-wrap}
+  .modal-actions{display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px}
+  .btn-danger{
+    min-height:42px; padding:9px 15px; border:2px solid var(--ink); border-radius:0;
+    background:var(--flame); color:var(--paper); font:700 12px var(--sans);
+    box-shadow:3px 3px 0 var(--ink); transition:transform .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease);
+  }
+  .btn-danger:hover{background:var(--flame-ink); transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--ink)}
+  .btn-danger:active{transform:translate(1px,1px); box-shadow:1px 1px 0 var(--ink)}
+
+  .toast{
+    position:fixed; left:50%; bottom:24px; z-index:95; transform:translate(-50%,16px);
+    max-width:min(520px,90vw); padding:10px 15px;
+    background:var(--ink); color:var(--acid); border:2px solid var(--ink);
+    box-shadow:4px 4px 0 var(--cobalt); font:600 12px/1.5 var(--sans);
+    opacity:0; pointer-events:none; transition:opacity .2s var(--ease), transform .2s var(--ease);
+  }
+  .toast.on{opacity:1; transform:translate(-50%,0)}
+  .toast.is-err{background:var(--flame); color:var(--paper); box-shadow:4px 4px 0 var(--ink)}
+
+  /* ── 响应式：移动端顶栏钉在顶部 ── */
+  @media (max-width:900px){
+    body{overflow:auto}
+    body::before{position:absolute}
+    .app{display:block; height:auto; min-height:100dvh}
+    .rail{
+      position:sticky; top:0; z-index:50; height:auto; overflow:visible;
+      display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+      grid-template-areas:"brand stats lib"; align-items:center; gap:8px;
+      padding:9px 12px; border-right:0; border-bottom:2px solid var(--ink);
+      box-shadow:0 5px 0 rgba(17,17,15,.16);
+    }
+    .rail-head{display:contents}
+    .brand-block{grid-area:brand; min-width:0}
+    .brand{flex-direction:row; align-items:baseline; gap:5px; font-size:19px; letter-spacing:-.045em; white-space:nowrap}
+    .sub{display:none}
+    .stats{grid-area:stats; display:flex; justify-content:flex-end; gap:5px; min-width:0}
+    .stat{min-height:0; padding:4px 6px; border-width:1.5px; flex-direction:row; align-items:baseline; gap:4px; box-shadow:none}
+    .stat-acid{box-shadow:2px 2px 0 var(--ink)}
+    .stat b{font-size:16px; letter-spacing:-.04em}
+    .stat span{margin-top:0; font-size:7px; letter-spacing:.04em; white-space:nowrap}
+    .stat em{display:none}
+    .rail-scroll{display:contents}
+    .lib-stack{display:contents}
+    #open-lib{grid-area:lib; width:auto; min-height:40px; padding:7px 9px; font-size:11px; box-shadow:2px 2px 0 var(--ink); white-space:nowrap}
+    #open-lib b{display:none}
+    #open-reviews,#open-profile,.suggest,.export{display:none}
+    .top-meta{display:flex; align-items:center; gap:7px; min-width:0}
+    .top-profile{display:inline-flex}
+
+    main{height:auto; min-height:calc(100dvh - 58px); overflow:visible; display:flex; flex-direction:column}
+    .ticker{height:26px}
+    .ticker-track{height:26px; font-size:8px; gap:16px}
+    .ticker-track span{gap:16px}
+    .topbar{padding:8px 14px}
+    #llm-status{max-width:62vw}
+    .issue{display:none}
+    .thread{overflow:visible; padding:20px 16px 10px; flex:1 1 auto}
+    .thread-inner{gap:22px}
+    .welcome{grid-template-columns:minmax(0,1fr); gap:16px; padding-top:4px}
+    .welcome h1{font-size:clamp(40px,12vw,60px); margin-bottom:14px}
+    .welcome-art{display:none}
+    .welcome p{font-size:13.5px}
+    .msg-user p{max-width:88%; font-size:14px}
+    .msg-agent .body{font-size:14.5px; line-height:1.88}
+    .plan-list{grid-template-columns:1fr}
+    .card{grid-template-columns:46px minmax(0,1fr); gap:10px; padding:17px 0}
+    .card:hover{padding-left:6px; padding-right:6px}
+    .card .rank{font-size:32px}
+    .composer{
+      position:sticky; bottom:0; z-index:30; padding:10px 12px 12px;
+      background:rgba(242,238,226,.96); backdrop-filter:blur(8px);
+    }
+    .composer-inner{padding:8px 8px 8px 11px; box-shadow:3px 3px 0 var(--ink)}
+    .composer-inner:focus-within{box-shadow:3px 3px 0 var(--cobalt)}
+    .send{min-width:64px; height:40px; padding:0 11px}
+    .hint{font-size:7.5px; margin-top:7px}
+    .drawer{width:100vw; max-width:100vw; border-left:0; box-shadow:none}
+    .dhead{padding:14px 15px 12px}
+    .dctl{padding:10px 14px}
+    .dbody{padding:6px 14px 24px}
+    .detail-head{gap:10px}
+    .score-badge{min-width:76px; padding:6px 8px}
+    .score-badge b{font-size:26px}
+  }
+  @media (max-width:420px){
+    .brand{font-size:17px; gap:4px}
+    .stat{padding:3px 5px}
+    .stat b{font-size:15px}
+    .stat span{font-size:6.5px}
+    #open-lib{font-size:10.5px; padding:6px 7px}
+    .card{grid-template-columns:38px minmax(0,1fr)}
+    .card .rank{font-size:27px}
+    .kv{grid-template-columns:72px minmax(0,1fr); gap:6px 10px}
+    .rev-card-top time{margin-left:0; flex-basis:100%; order:5}
+  }
+  @media (max-width:640px){
+    .pf-head{padding:14px 14px 12px; gap:10px}
+    .pf-head-sub{display:none}
+    .pf-body{padding:14px 14px 22px}
+    .pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pf-grid{grid-template-columns:1fr; gap:12px}
+    .receipt-main{grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:13px 12px 11px}
+    .rc-lower{padding:0 12px 12px}
+    .receipt-top{padding:8px 11px}
+  }
+  @media (max-width:420px){
+    .receipt-main{grid-template-columns:1fr}
+    .rc-score{justify-self:start; text-align:left}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none !important; transition:none !important}
+    .ticker-track{animation:none; transform:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="专辑库概览">
+    <div class="rail-head">
+      <div class="brand-block">
+        <div class="brand" aria-label="Sonic Atlas"><span>SONIC</span><span class="b-atlas">ATLAS</span></div>
+        <div class="sub">Private listening archive<br>Est. 2026 — Side A</div>
+      </div>
+      <div class="stats" aria-live="polite">
+        <div class="stat stat-acid">
+          <b id="s-albums">–</b>
+          <span>专辑 / Albums</span>
+        </div>
+        <div class="stat stat-ghost">
+          <b id="s-reviews">–</b>
+          <span>生效评价 / Reviews</span>
+          <em id="s-versions">共 – 条版本</em>
+        </div>
+      </div>
+    </div>
+
+    <div class="rail-scroll">
+      <div class="lib-stack">
+        <button type="button" class="lib-btn" id="open-lib">
+          <span>我的专辑库</span><b id="lib-count">–</b>
+        </button>
+        <button type="button" class="lib-btn lib-btn-ghost" id="open-reviews">
+          <span>评价管理</span><b id="rev-count">–</b>
+        </button>
+        <button type="button" class="lib-btn lib-btn-profile" id="open-profile">
+          <span>我的口味画像</span><b>PROFILE</b>
+        </button>
+      </div>
+
+      <section class="suggest" aria-label="试着说">
+        <div class="sect-title"><span>试着说</span><i>Prompts</i></div>
+        <div class="chips" id="chips">
+          <button type="button" class="chip" data-send="听了《Loveless》，4.5 分，像把整块噪音拧成一块糖"><i>01</i><span>听了《Loveless》，4.5 分，像把整块噪音拧成一块糖</span></button>
+          <button type="button" class="chip" data-send="聊一聊BCNR的Forever Howlong"><i>02</i><span>聊一聊 BCNR 的 Forever Howlong</span></button>
+          <button type="button" class="chip" data-send="我去年给过 4 星以上的有哪些"><i>03</i><span>我去年给过 4 星以上的有哪些</span></button>
+          <button type="button" class="chip" data-send="推荐点类似 Bob Dylan 的"><i>04</i><span>推荐点类似 Bob Dylan 的</span></button>
+          <button type="button" class="chip" data-send="给我一个我没听过的流派"><i>05</i><span>给我一个我没听过的流派</span></button>
+        </div>
+      </section>
+    </div>
+
+    <a class="export" href="/api/export.xlsx">
+      <span><b>导出已评价专辑</b><em>Excel · .xlsx</em></span><i>↗</i>
+    </a>
+  </aside>
+
+  <main>
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>SONIC ATLAS <i>/</i> PRIVATE LISTENING ARCHIVE <i>/</i> NOTES, RATINGS &amp; RECOMMENDATIONS <i>/</i> SIDE A — 2026 <i>/</i></span>
+        <span>SONIC ATLAS <i>/</i> PRIVATE LISTENING ARCHIVE <i>/</i> NOTES, RATINGS &amp; RECOMMENDATIONS <i>/</i> SIDE A — 2026 <i>/</i></span>
+      </div>
+    </div>
+
+    <div class="topbar">
+      <div class="status"><span class="dot" id="dot"></span><span id="llm-status">连接中…</span></div>
+      <div class="top-meta">
+        <button type="button" class="top-profile" id="open-profile-m">口味画像</button>
+        <span class="issue">ISSUE 001 / 2026</span><span id="tool-count"></span>
+      </div>
+    </div>
+
+    <div class="thread" id="thread">
+      <div class="thread-inner" id="thread-inner"></div>
+    </div>
+
+    <footer class="composer">
+      <div class="composer-inner">
+        <textarea id="input" rows="1" placeholder="说点什么：听了什么、想查什么、想被推荐什么…" aria-label="输入消息"></textarea>
+        <button type="button" class="send" id="send"><span>发送</span><i>↗</i></button>
+      </div>
+      <div class="hint">
+        <span>Enter 发送 · Shift + Enter 换行</span>
+        <span id="counter"></span>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="专辑库与评价管理">
+  <div class="dhead">
+    <div class="dhead-top">
+      <div class="d-kicker">SONIC ATLAS <span>ARCHIVE</span></div>
+      <button type="button" class="dclose" id="dclose" aria-label="关闭">×</button>
+    </div>
+    <div class="dtabs" role="tablist" aria-label="档案视图">
+      <button type="button" class="dtab is-on" role="tab" aria-selected="true" data-tab="albums">专辑库 <b id="tab-albums-n">–</b></button>
+      <button type="button" class="dtab" role="tab" aria-selected="false" data-tab="reviews">评价管理 <b id="tab-reviews-n">–</b></button>
+      <button type="button" class="dtab" role="tab" aria-selected="false" data-tab="prefs">偏好记忆 <b id="tab-prefs-n">–</b></button>
+    </div>
+  </div>
+  <div class="dctl" id="dctl">
+    <input id="dq" type="search" placeholder="搜专辑、艺人、流派…" aria-label="搜索结果">
+    <select id="dsort" aria-label="排序方式">
+      <option value="rating">按评分</option>
+      <option value="recent">按最新收录</option>
+      <option value="title">按专辑名</option>
+    </select>
+  </div>
+  <div class="dbody" id="dbody"></div>
+</aside>
+
+<div class="pf-scrim" id="pf-scrim" hidden></div>
+<section class="pf-panel" id="pf-panel" hidden aria-label="我的口味画像" role="dialog" aria-modal="true">
+  <header class="pf-head">
+    <div>
+      <div class="pf-kicker">TASTE PROFILE / 用户画像</div>
+      <h2>你听成了什么样</h2>
+      <p class="pf-head-sub">按你的库内统计、评价维度与长期偏好记忆生成；每次打开都会重算，不写入评价。</p>
+    </div>
+    <div class="pf-head-act">
+      <button type="button" class="btn-ghost" id="pf-regen">重新生成</button>
+      <button type="button" class="dclose" id="pf-close" aria-label="关闭">×</button>
+    </div>
+  </header>
+  <div class="pf-body" id="pf-body"></div>
+</section>
+
+<div class="modal-scrim" id="modal-scrim" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-body">
+    <div class="modal-kicker" id="modal-kicker">CONFIRM</div>
+    <h2 id="modal-title"></h2>
+    <p id="modal-body"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="modal-cancel">取消</button>
+      <button type="button" class="btn-danger" id="modal-ok">确认删除</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const thread = document.getElementById('thread-inner');
+const threadBox = document.getElementById('thread');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const sessionId = (localStorage.getItem('sa_sid') || (crypto.randomUUID ? crypto.randomUUID() : 'sid-' + Date.now()));
+localStorage.setItem('sa_sid', sessionId);
+
+const state = {
+  tab: 'albums',
+  detailId: null,
+  profile: null,
+  lib: [],
+  reviews: [],
+  prefs: [],
+  taste: null,
+  q: '',
+  sort: 'rating',
+};
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtStars(v){
+  return v == null ? '' : Number(v).toFixed(1);
+}
+function fmtTime(s){
+  return String(s || '').slice(0, 16).replace('T', ' ');
+}
+function scrollDown(){
+  if (window.matchMedia('(max-width: 900px)').matches){
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  } else {
+    threadBox.scrollTop = threadBox.scrollHeight;
+  }
+}
+
+/* ── 开场 ── */
+function greet(){
+  const w = document.createElement('section');
+  w.className = 'welcome reveal';
+  w.setAttribute('aria-label', '欢迎');
+  w.innerHTML = `
+    <div class="welcome-copy">
+      <div class="eyebrow"><b>001</b> PRIVATE LISTENING INDEX</div>
+      <h1>听进去，<br><span class="hl">记下来。</span></h1>
+      <p>这是你一个人的听觉档案。随口说一句听后感，我抓元数据、记下你的判断；也可以问我库里的事，或者让我按你的口味找下一张。评价随时能在「评价管理」里单独删掉。</p>
+      <div class="welcome-tags"><span>事实录入</span><span>聊专辑</span><span>库内检索</span><span>同轴推荐</span><span>Excel 导出</span></div>
+    </div>
+    <div class="welcome-art" aria-hidden="true">
+      <span class="orbit"></span><span class="orbit-b"></span><span class="disc"></span>
+    </div>`;
+  thread.appendChild(w);
+}
+
+function addUser(text){
+  const w = document.createElement('div');
+  w.className = 'msg-user reveal';
+  w.innerHTML = `<p>${esc(text)}</p>`;
+  thread.appendChild(w); scrollDown();
+}
+
+const LABEL = {ingest:'录入评价', album_chat:'聊专辑', artist_chat:'聊乐队 / 艺人',
+  library_query:'查我的库', recommend:'推荐', correct:'更正', smalltalk:'闲聊'};
+const TOOLNAME = {mb_search:'MusicBrainz 检索', album_ingest:'抓取专辑', review_save:'写入评价',
+  review_search:'检索评价', db_query:'查库', preference_profile:'读口味画像', mb_browse:'按流派外探',
+  web_research:'查外部资料', score:'打分排序', explain:'写推荐理由', rec_log:'记录推荐',
+  anchor:'锁定种子', edition:'版式与曲目', rematch:'重新定位', disambiguate:'同名消歧',
+  artist_profile:'艺人档案', library_common:'库内共通点', editorial:'Pitchfork / RYM',
+  identity:'认这张专辑', fingerprint:'拆声音坐标', propose:'找同轴唱片', filter:'硬过滤',
+  tracklist:'曲目表', llm:'模型环节', resolver:'多源定位', research:'收集专辑资料'};
+// 计划里的动作是英文 id，直接摊给用户看像调试信息
+const ACTION_CN = {read_preferences:'读口味画像', library_candidates:'库内候选', anchor:'锁定种子专辑',
+  mb_browse:'外部检索', fingerprint:'拆声音坐标', propose:'找同轴唱片', filter:'硬过滤',
+  score:'打分排序', explain:'写理由与介绍', log:'记录推荐',
+  confirm:'确认专辑与艺人', genre:'讲音乐流派', year:'确认创作年代', artist:'讲这位艺术家',
+  background:'讲创作背景', clues:'讲专辑线索', influences:'讲它受谁影响', impact:'讲它对后来的影响',
+  hook:'提一个可聊的点', ask:'问听感与方向'};
+
+/* ── 录入回执卡：事实、评分、维度一眼看清 ── */
+function renderReceipt(r){
+  const created = r.state === 'created';
+  const rated = r.stars != null;
+  const types = [r.type, ...(r.secondary_types || [])].filter(Boolean);
+  const meta = [r.year || '年份未知', [r.country, r.language].filter(Boolean).join(' · ') || '国家或地区未知',
+                types.filter(t => t && t !== 'Album').join(' / ')].filter(Boolean).join(' · ');
+  const genres = (r.genres || []).map(g => `<span class="genre">${esc(g)}</span>`).join('');
+  const mb = (r.mb_score != null && (r.mb_votes || 0) >= 10)
+    ? `<div class="rc-meta">MusicBrainz ${esc(r.mb_score)}/5 · ${esc(r.mb_votes)} 票</div>` : '';
+  const dims = dimensionChips(r.dims);
+  let lower = '';
+  if (r.body) lower += `<div class="rc-quote"><b>你刚才说的</b>${esc(r.body)}</div>`;
+  if (r.complaint) lower += `<p class="rc-complaint">我记下的嫌弃点：“${esc(r.complaint)}”</p>`;
+  if (dims) lower += dims;
+  const notes = [];
+  if (r.supersede) notes.push('这条评价串在旧评价后面，旧观点保留，以后能看出你改口。');
+  if (r.review_recorded === false) notes.push('这句评价之前已经记过了，没有重复写。');
+  if (notes.length) lower += `<p class="rc-note">${esc(notes.join(' '))}</p>`;
+  return `<section class="receipt" aria-label="录入回执">
+    <div class="receipt-top">
+      <span class="stamp${created ? '' : ' is-refresh'}">${created ? '已录入 / LOGGED' : '已存在 · 元数据已刷新 / REFRESHED'}</span>
+      ${r.review_recorded === false ? '' : '<span class="rid">REVIEW RECORDED</span>'}
+    </div>
+    <div class="receipt-main">
+      <div>
+        <div class="receipt-kicker">ALBUM FILE / 专辑档案</div>
+        <h3>${esc(r.title || '')}</h3>
+        <div class="rc-artist">${esc(r.artist || '未知艺人')}</div>
+        <div class="rc-meta">${esc(meta)}</div>
+        ${mb}
+        ${genres ? `<div class="rc-tags">${genres}</div>` : ''}
+      </div>
+      <div class="rc-score${rated ? '' : ' is-empty'}">
+        <span>MY RATING</span>
+        ${rated ? `<b>${Number(r.stars).toFixed(1)}</b><em>/ 5</em>` : '<b>—</b><em>未评分</em>'}
+      </div>
+    </div>
+    ${lower ? `<div class="rc-lower">${lower}</div>` : ''}
+  </section>`;
+}
+
+/* ── 渲染一条 agent 回复 ── */
+function addAgent({text, trace, data, intent}){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-agent reveal';
+
+  let html = `<div class="who">${esc(LABEL[intent] || 'Atlas')}</div>`;
+  if (data && data.receipt && data.receipt.kind === 'ingest_receipt'){
+    html += renderReceipt(data.receipt);
+  } else {
+    html += `<div class="body">${esc(text)}</div>`;
+  }
+
+  // 聊新专辑时把评价来源摊出来：取到哪家、链接在哪，用户能自己核
+  if (data && data.editorial && data.editorial.sources && data.editorial.sources.length){
+    html += `<div class="srcs">评价来源：` + data.editorial.sources.map(s =>
+      `<a href="${esc(s.url || '#')}" target="_blank" rel="noopener">${esc(s.title || '原文')}</a>`
+    ).join(' · ') + `</div>`;
+  }
+
+  if (data && data.plan && data.plan.length){
+    html += `<div class="plan"><div class="plan-head"><b>RUN OF SHOW</b><span>${esc(data.goal || '本轮计划')}</span></div><ol class="plan-list">`;
+    html += data.plan.map((s, i) => {
+      const label = ACTION_CN[s.action] || s.action;
+      const digest = s.result_digest || s.detail || '';
+      return `<li><span class="pn">${String(i + 1).padStart(2, '0')}</span><span>${esc(label)}${digest ? ' — ' + esc(digest) : ''}</span></li>`;
+    }).join('');
+    html += `</ol></div>`;
+  }
+
+  if (data && data.candidates && data.candidates.length){
+    const anchorArtist = ((data.anchor || {}).artist || '').toLowerCase();
+    html += `<div class="cards">` + data.candidates.map((c, i) => {
+      const same = anchorArtist && (c.artist || '').toLowerCase() === anchorArtist;
+      const tags = (c.genres || []).slice(0, 2).map(g => `<span class="tag">${esc(g)}</span>`).join('');
+      const src = same ? `<span class="tag same">同一艺人</span>`
+                       : `<span class="tag">${(c.source === 'llm' || c.source === 'mb' || c.source === 'resolver') ? '库外' : '库内'}</span>`;
+      return `
+      <article class="card" style="animation-delay:${50 + i * 70}ms">
+        <div class="rank">${String(i + 1).padStart(2, '0')}</div>
+        <div class="cbody">
+          <h4>${esc(c.title)}</h4>
+          <div class="meta">
+            <span>${esc(c.artist)}</span><span class="sep">/</span>
+            <span>${esc(c.year || '—')}</span>${tags}${src}
+          </div>
+          ${c.intro ? `<p class="intro">${esc(c.intro)}</p>` : ''}
+          ${c.reason ? `<div class="why">${esc(c.reason)}</div>` : ''}
+          <div class="act" data-album="${c.album_id ?? ''}" data-rg="${esc(c.mb_rg_id || '')}">
+            <button type="button" class="fb" data-act="accepted">想听这张</button>
+            <button type="button" class="fb" data-act="ignored">不感兴趣</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('') + `</div>`;
+  }
+
+  // 接着聊：把 agent 建议的下一句做成按钮，点了直接发
+  if (data && data.followups && data.followups.length){
+    html += `<div class="follow"><span class="lbl">接着聊</span>` +
+      data.followups.map(t => `<button type="button" data-send="${esc(t)}">${esc(t)}</button>`).join('') + `</div>`;
+  }
+
+  if (trace && trace.length){
+    html += `<details class="trace"><summary>执行轨迹 ${trace.length} 步</summary><ol>` +
+      trace.map(t => {
+        if (t.type === 'plan') return `<li><i>plan</i>${esc(t.goal || '')}</li>`;
+        return `<li><i>${esc(TOOLNAME[t.tool] || t.tool)}</i>${esc(t.digest || '')}</li>`;
+      }).join('') + `</ol></details>`;
+  }
+
+  wrap.innerHTML = html;
+  thread.appendChild(wrap); scrollDown();
+}
+
+function addNotice(text, isErr){
+  const w = document.createElement('div');
+  w.className = 'msg-agent notice reveal' + (isErr ? ' err' : '');
+  w.innerHTML = `<div class="who">${isErr ? '出错' : '提示'}</div><div class="body">${esc(text)}</div>`;
+  thread.appendChild(w); scrollDown();
+}
+
+/* ── 发消息 ── */
+let busy = false;
+async function send(text){
+  if (!text.trim() || busy) return;
+  busy = true; sendBtn.disabled = true;
+  addUser(text);
+  input.value = ''; autoGrow();
+
+  const pending = document.createElement('div');
+  pending.className = 'msg-agent reveal';
+  pending.innerHTML = `<div class="who">Atlas</div>
+    <div class="typing"><span></span><span></span><span></span><em style="font-style:normal;margin-left:6px" id="phase">在想…</em></div>`;
+  thread.appendChild(pending); scrollDown();
+  const phase = pending.querySelector('#phase');
+
+  let trace = [], finalMsg = null, intent = null, errText = null;
+  try{
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: text, session_id: sessionId})
+    });
+    if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true){
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const part of parts){
+        const line = part.split('\n').find(l => l.startsWith('data:'));
+        if (!line) continue;
+        let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (ev.type === 'intent'){ intent = ev.intent; phase.textContent = (LABEL[intent] || '处理') + '…'; }
+        else if (ev.type === 'tool' || ev.type === 'plan'){ trace.push(ev); phase.textContent = '执行中…'; }
+        else if (ev.type === 'message'){ finalMsg = ev; }
+        else if (ev.type === 'error'){ errText = ev.message; }
+      }
+    }
+  }catch(e){
+    errText = String(e.message || e);
+  }
+
+  pending.remove();
+  if (errText && !finalMsg){ addNotice(errText, true); }
+  else if (finalMsg){ addAgent({text: finalMsg.text, trace, data: finalMsg.data, intent: finalMsg.intent || intent}); }
+  else { addNotice('没有收到回复，服务可能中断了。', true); }
+
+  busy = false; sendBtn.disabled = false;
+  refreshStats();
+  if (drawer.classList.contains('on') && !state.detailId) loadDrawer();
+  if (!window.matchMedia('(max-width: 900px)').matches) input.focus();
+}
+
+/* ── 输入框 ── */
+function autoGrow(){
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 150) + 'px';
+  document.getElementById('counter').textContent = input.value.length ? input.value.length + ' 字' : '';
+}
+input.addEventListener('input', autoGrow);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(input.value); }
+});
+sendBtn.addEventListener('click', () => send(input.value));
+
+document.addEventListener('click', e => {
+  const trigger = e.target.closest('[data-send]');
+  if (trigger && !busy){
+    e.preventDefault();
+    send(trigger.dataset.send || trigger.textContent.trim());
+  }
+});
+
+thread.addEventListener('click', async e => {
+  const btn = e.target.closest('.fb'); if (!btn) return;
+  const box = btn.closest('.act');
+  const album = box.dataset.album ? Number(box.dataset.album) : null;
+  const rg = box.dataset.rg || null;
+  const action = btn.dataset.act;
+  box.querySelectorAll('.fb').forEach(b => b.disabled = true);
+  btn.classList.add('done');
+  btn.textContent = action === 'accepted' ? '已记下：想听' : '已记下：不感兴趣';
+  try{
+    const r = await fetch('/api/feedback', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({album_id: album, mb_rg_id: rg, action})});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+  }catch(err){
+    btn.textContent = '没记上，稍后再试';
+    toast('反馈没有送达，稍后再试一次', true);
+  }
+});
+
+/* ── 状态与统计 ── */
+async function refreshStats(){
+  try{
+    const r = await fetch('/api/health'); const d = await r.json();
+    const c = d.counts || {};
+    const active = c.active_reviews != null ? c.active_reviews : c.reviews;
+    document.getElementById('s-albums').textContent = c.albums ?? '–';
+    document.getElementById('s-reviews').textContent = active ?? '–';
+    document.getElementById('s-versions').textContent = `共 ${c.reviews ?? '–'} 条版本`;
+    document.getElementById('lib-count').textContent = c.albums ?? '–';
+    document.getElementById('rev-count').textContent = active ?? '–';
+    document.getElementById('tab-albums-n').textContent = c.albums ?? '–';
+    document.getElementById('tab-reviews-n').textContent = active ?? '–';
+
+    const on = d.llm.provider !== 'offline';
+    document.getElementById('dot').className = 'dot' + (on ? '' : ' off');
+    // 四种状态要说清：在线 / 在线但端点被纠正 / 配了但不通 / 没配
+    let label;
+    if (on && d.llm.note) label = `${d.llm.model} · 在线（端点已纠正）`;
+    else if (on) label = `${d.llm.model} · 在线`;
+    else if (d.llm.configured) label = '规则模式 · ' + (d.llm.reason || '模型不可用');
+    else label = '离线规则模式';
+    document.getElementById('llm-status').textContent = label;
+    document.getElementById('llm-status').title =
+      [d.llm.base_url, d.llm.note, d.llm.reason].filter(Boolean).join(' · ');
+    document.getElementById('tool-count').textContent = `${(d.tools || []).length} 个工具`;
+  }catch(e){
+    document.getElementById('llm-status').textContent = '服务未连接';
+    document.getElementById('dot').className = 'dot off';
+  }
+}
+
+/* ── 弹窗与轻提示 ── */
+const modalScrim = document.getElementById('modal-scrim');
+let modalResolve = null;
+function askConfirm({kicker, title, body, confirmText}){
+  document.getElementById('modal-kicker').textContent = kicker || 'CONFIRM';
+  document.getElementById('modal-title').textContent = title || '确认操作';
+  document.getElementById('modal-body').textContent = body || '';
+  document.getElementById('modal-ok').textContent = confirmText || '确认';
+  modalScrim.hidden = false;
+  document.getElementById('modal-cancel').focus();
+  return new Promise(resolve => { modalResolve = resolve; });
+}
+function closeModal(result){
+  if (!modalResolve) return;
+  const resolve = modalResolve; modalResolve = null;
+  modalScrim.hidden = true;
+  resolve(result);
+}
+document.getElementById('modal-cancel').addEventListener('click', () => closeModal(false));
+document.getElementById('modal-ok').addEventListener('click', () => closeModal(true));
+modalScrim.addEventListener('click', e => { if (e.target === modalScrim) closeModal(false); });
+
+let toastTimer = null;
+function toast(msg, isErr){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.toggle('is-err', !!isErr);
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 3400);
+}
+
+/* ── 抽屉与评价管理 ── */
+const drawer = document.getElementById('drawer');
+const scrim = document.getElementById('scrim');
+const dbody = document.getElementById('dbody');
+const dctl = document.getElementById('dctl');
+const dq = document.getElementById('dq');
+const dsort = document.getElementById('dsort');
+
+const DIM_NAMES = {production:'制作', mixing:'混音', vocals:'人声', lyrics:'歌词',
+  energy:'能量', coherence:'整体性', originality:'原创性', songwriting:'写作', arrangement:'编曲'};
+
+function syncTabs(){
+  document.querySelectorAll('.dtab').forEach(btn => {
+    const on = btn.dataset.tab === state.tab;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+
+function configureControls(){
+  const inDetail = !!state.detailId;
+  if (state.tab === 'prefs'){ dctl.hidden = true; return; }
+  dctl.hidden = inDetail;
+  if (inDetail) return;
+  dq.placeholder = state.tab === 'albums' ? '搜专辑、艺人、流派…' : '搜专辑、艺人、评价原话…';
+  if (state.tab === 'albums'){
+    dsort.innerHTML = '<option value="rating">按评分</option><option value="recent">按最新收录</option><option value="title">按专辑名</option>';
+    if (!['rating','recent','title'].includes(state.sort)) state.sort = 'rating';
+  } else {
+    dsort.innerHTML = '<option value="recent">最新在前</option><option value="oldest">最早在前</option><option value="rating">按评分</option>';
+    if (!['recent','oldest','rating'].includes(state.sort)) state.sort = 'recent';
+  }
+  dsort.value = state.sort;
+}
+
+function skeleton(){
+  return `<div class="skel" aria-label="读取中"><i></i><i></i><i></i><i></i></div>`;
+}
+
+function openDrawer(tab){
+  state.tab = tab || 'albums';
+  state.detailId = null; state.profile = null;
+  state.q = ''; dq.value = '';
+  state.sort = state.tab === 'albums' ? 'rating' : 'recent';
+  syncTabs(); configureControls();
+  drawer.classList.add('on'); scrim.classList.add('on');
+  loadDrawer();
+  document.getElementById('dclose').focus();
+}
+function closeLib(){
+  drawer.classList.remove('on'); scrim.classList.remove('on');
+  state.detailId = null; state.profile = null;
+}
+function setTab(tab){
+  if (state.tab === tab && !state.detailId) return;
+  state.tab = tab; state.detailId = null; state.profile = null;
+  state.q = ''; dq.value = '';
+  state.sort = tab === 'albums' ? 'rating' : 'recent';
+  syncTabs(); configureControls(); loadDrawer();
+}
+
+async function loadDrawer(){
+  if (state.detailId){ return loadDetail(state.detailId); }
+  syncTabs(); configureControls();
+  dbody.innerHTML = skeleton();
+  try{
+    if (state.tab === 'albums'){
+      const r = await fetch('/api/albums?limit=200');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      state.lib = d.albums || [];
+      document.getElementById('tab-albums-n').textContent = state.lib.length;
+      renderAlbums();
+    } else if (state.tab === 'prefs'){
+      const r = await fetch('/api/preferences?include_dismissed=true&refresh=true');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      state.prefs = d.memories || [];
+      document.getElementById('tab-prefs-n').textContent = state.prefs.filter(x => x.status === 'active').length;
+      renderPrefs();
+    } else {
+      const r = await fetch('/api/reviews?limit=500');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      state.reviews = d.reviews || [];
+      document.getElementById('tab-reviews-n').textContent = state.reviews.filter(x => x.is_effective).length;
+      renderReviews();
+    }
+  }catch(e){
+    dbody.innerHTML = `<div class="state-box"><b>读取失败</b><span>专辑库暂时没有响应（${esc(e.message || e)}）。</span><button type="button" class="btn-ghost" data-retry>重试</button></div>`;
+  }
+}
+
+function renderAlbums(){
+  const q = (dq.value || '').trim().toLowerCase();
+  let rows = state.lib.filter(a => {
+    if (!q) return true;
+    return (a.title || '').toLowerCase().includes(q)
+        || (a.artist || '').toLowerCase().includes(q)
+        || (a.genres || []).join(' ').toLowerCase().includes(q);
+  });
+  rows.sort((a, b) => {
+    if (state.sort === 'title') return (a.title || '').localeCompare(b.title || '');
+    if (state.sort === 'recent') return (b.album_id || 0) - (a.album_id || 0);
+    return (b.stars ?? -1) - (a.stars ?? -1);
+  });
+  if (!rows.length){
+    dbody.innerHTML = state.lib.length
+      ? `<div class="state-box"><b>没有匹配的专辑</b><span>换个关键词，或者切到「评价管理」按原话找。</span></div>`
+      : `<div class="state-box"><b>库里还没有专辑</b><span>回到对话，随口说一句听后感——第一张专辑就会落在这里。</span></div>`;
+    return;
+  }
+  dbody.innerHTML = rows.map(a => {
+    const rated = a.stars != null;
+    const genres = (a.genres || []).slice(0, 2).join(' / ');
+    const meta = [a.artist, a.year, genres].filter(Boolean).map(esc).join(' · ');
+    return `<button type="button" class="row" data-open="${a.album_id}">
+      <span class="main">
+        <span class="ti">${esc(a.title || '')}</span>
+        <span class="me">${meta || '—'}</span>
+      </span>
+      <span class="st${rated ? '' : ' unrated'}">${rated ? '★ ' + fmtStars(a.stars) : '未评'}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderReviews(){
+  const q = (dq.value || '').trim().toLowerCase();
+  let rows = state.reviews.filter(r => {
+    if (!q) return true;
+    return (r.album_title || '').toLowerCase().includes(q)
+        || (r.artist || '').toLowerCase().includes(q)
+        || (r.body || '').toLowerCase().includes(q);
+  });
+  rows.sort((a, b) => {
+    if (state.sort === 'oldest') return String(a.created_at || '').localeCompare(String(b.created_at || '')) || a.review_id - b.review_id;
+    if (state.sort === 'rating') return (b.stars ?? -1) - (a.stars ?? -1);
+    return String(b.created_at || '').localeCompare(String(a.created_at || '')) || b.review_id - a.review_id;
+  });
+  if (!rows.length){
+    dbody.innerHTML = `<div class="state-box"><b>${state.reviews.length ? '没有匹配的评价' : '还没有评价'}</b><span>${state.reviews.length ? '换个关键词再试。' : '在对话里说一句「听了……，给几分」，评价就会出现在这里。'}</span></div>`;
+    return;
+  }
+  dbody.innerHTML = rows.map(r => `
+    <div class="rev-row">
+      <button type="button" class="row-open" data-open="${r.album_id}">
+        <span class="rev-line1">
+          <span class="rev-album">${esc(r.album_title || '')}</span>
+          <span class="rev-artist">${esc(r.artist || '')}${r.year ? ' · ' + r.year : ''}</span>
+        </span>
+        <span class="rev-snippet">${esc(r.body || '（没有原话）')}</span>
+        <span class="rev-meta">${esc(fmtTime(r.created_at))} · #${r.review_id}</span>
+      </button>
+      <div class="rev-side">
+        <span class="rev-stars">${r.stars != null ? '★ ' + fmtStars(r.stars) : '未评分'}</span>
+        ${r.is_effective ? '<span class="badge badge-live">生效</span>' : '<span class="badge badge-old">历史</span>'}
+        <button type="button" class="rev-del" data-delrev="${r.review_id}" aria-label="删除《${esc(r.album_title)}》的评价 #${r.review_id}">删除</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderPrefs(){
+  const rows = state.prefs || [];
+  const head = `<p class="pref-note">长期偏好要有证据：推断项至少来自 2 条评价，单次对话的说法不会变成长期偏好。新评价会重算并修正这里；你也可以手动添加、忽略或删除。</p>
+    <div class="pref-form">
+      <input id="pref-say" type="text" placeholder="比如：喜欢鼓组突出、节奏复杂的专辑" aria-label="新增偏好">
+      <select id="pref-pol" aria-label="正向或负向">
+        <option value="1">喜欢 / 正向</option>
+        <option value="-1">避开 / 负向</option>
+      </select>
+      <button type="button" class="btn-ghost" data-pref-add>添加</button>
+    </div>`;
+  if (!rows.length){
+    dbody.innerHTML = head + `<div class="state-box"><b>还没有偏好记忆</b><span>多写几条评价，或在上面的输入框里手动记一条。</span></div>`;
+    return;
+  }
+  dbody.innerHTML = head + rows.map(m => {
+    const off = m.status !== 'active';
+    const pos = (m.polarity || 0) >= 0;
+    const bits = [];
+    if (m.kind === 'genre') bits.push('流派');
+    const basis = m.basis === 'explicit' ? '你明确说的' : '从评价推断';
+    const ev = (m.evidence_review_ids || m.evidence || []).length;
+    return `<div class="pref-card${off ? ' is-off' : ''}">
+      <p class="pref-say">${esc(m.statement || '')}</p>
+      <div class="pref-meta">
+        <span class="badge ${pos ? 'pos' : 'neg'}">${pos ? '正向' : '负向'}</span>
+        <span class="badge">${esc(basis)}${m.basis !== 'explicit' && ev ? ' · ' + ev + ' 条证据' : ''}</span>
+        ${m.confidence != null ? `<span class="badge">置信 ${Number(m.confidence).toFixed(2)}</span>` : ''}
+        ${off ? '<span class="badge off">已忽略</span>' : ''}
+        <span class="pref-act">
+          <button type="button" data-pref-toggle="${m.id}" data-pref-status="${off ? 'active' : 'dismissed'}">${off ? '恢复' : '忽略'}</button>
+          <button type="button" data-pref-del="${m.id}">删除</button>
+        </span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function addPref(){
+  const say = (document.getElementById('pref-say')?.value || '').trim();
+  const pol = Number(document.getElementById('pref-pol')?.value || 1);
+  if (!say){ toast('写一句偏好再添加', true); return; }
+  try{
+    const r = await fetch('/api/preferences', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({statement: say, kind: 'taste', polarity: pol, basis: 'explicit'})
+    });
+    const d = await r.json();
+    if (!d.ok){ toast(d.error || '添加失败', true); return; }
+    toast(d.created ? '已记下这条偏好' : '已有相同偏好，已合并');
+    await loadDrawer();
+  }catch(e){ toast('添加失败：' + (e.message || e), true); }
+}
+
+async function togglePref(id, status){
+  try{
+    const r = await fetch('/api/preferences/' + id, {
+      method: 'PATCH', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({status})
+    });
+    const d = await r.json();
+    if (!d.ok){ toast(d.error || '修改失败', true); return; }
+    toast(status === 'active' ? '已恢复这条偏好' : '已忽略，不再参与推荐排序');
+    await loadDrawer();
+  }catch(e){ toast('修改失败：' + (e.message || e), true); }
+}
+
+async function deletePref(id){
+  const m = (state.prefs || []).find(x => x.id === Number(id));
+  const ok = await askConfirm({
+    kicker: 'DELETE PREFERENCE / 删除偏好',
+    title: '删除这条偏好记忆？',
+    body: (m?.statement || '') + '\n\n删除后不再参与推荐排序；之后若证据仍成立，重算时可能再次生成。',
+    confirmText: '删除这条偏好'
+  });
+  if (!ok) return;
+  try{
+    const r = await fetch('/api/preferences/' + id, {method: 'DELETE'});
+    const d = await r.json();
+    if (!d.ok){ toast(d.error || '删除失败', true); return; }
+    toast('已删除这条偏好');
+    await loadDrawer();
+  }catch(e){ toast('删除失败：' + (e.message || e), true); }
+}
+
+function renderCurrentList(){
+  if (state.detailId) return;
+  if (state.tab === 'albums') renderAlbums();
+  else if (state.tab === 'prefs') renderPrefs();
+  else renderReviews();
+}
+
+async function loadDetail(id){
+  state.detailId = id; state.profile = null;
+  syncTabs(); configureControls();
+  dbody.scrollTop = 0;
+  dbody.innerHTML = skeleton();
+  try{
+    const r = await fetch('/api/albums/' + id);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || '读取失败');
+    state.profile = d.album;
+    renderDetail();
+  }catch(e){
+    dbody.innerHTML = `<div class="state-box"><b>读取失败</b><span>${esc(e.message || e)}</span><button type="button" class="btn-ghost" data-back>返回列表</button></div>`;
+  }
+}
+
+function dimensionChips(dims){
+  const entries = Object.entries(dims || {});
+  if (!entries.length) return '';
+  return `<div class="dims">` + entries.map(([k, v]) => {
+    const n = Number(v);
+    return `<span class="dim ${n >= 0 ? 'up' : 'down'}">${esc(DIM_NAMES[k] || k)} ${n > 0 ? '+' : ''}${n}</span>`;
+  }).join('') + `</div>`;
+}
+
+function renderDetail(){
+  const a = state.profile;
+  if (!a) return;
+  const revs = (a.reviews || []).slice().sort((x, y) =>
+    (Number(y.is_effective) - Number(x.is_effective))
+    || String(y.created_at || '').localeCompare(String(x.created_at || ''))
+    || (y.review_id - x.review_id));
+  const eff = revs.find(r => r.is_effective) || null;
+  const rated = a.stars != null;
+
+  const blocks = revs.length
+    ? revs.map(rv => `
+      <article class="rev-card${rv.is_effective ? ' is-current' : ''}">
+        <div class="rev-card-top">
+          <span class="badge ${rv.is_effective ? 'badge-live' : 'badge-old'}">${rv.is_effective ? '当前生效' : '历史版本'}</span>
+          <span class="rev-stars">${rv.stars != null ? '★ ' + fmtStars(rv.stars) : '仅原话 · 未评分'}</span>
+          <time>${esc(fmtTime(rv.created_at))}</time>
+          <button type="button" class="rev-del" data-delrev="${rv.review_id}">${rv.is_effective ? '删当前' : '删除'}</button>
+        </div>
+        ${rv.body ? `<p class="rev-quote">${esc(rv.body)}</p>` : ''}
+        ${dimensionChips(rv.dims)}
+      </article>`).join('')
+    : `<div class="rev-empty">这张还没有你的评价。回到对话里说一句听感，或者直接报一个分数。</div>`;
+
+  dbody.innerHTML = `
+    <div class="detail">
+      <button type="button" class="back-btn" data-back>← 返回列表</button>
+      <div class="detail-head">
+        <div>
+          <div class="detail-kicker">ALBUM FILE / #${String(a.id).padStart(3, '0')}</div>
+          <h3>${esc(a.title || '')}</h3>
+          <div class="by">${esc(a.artist || '')}${a.year ? ' · ' + a.year : ''}${a.type ? ' · ' + esc(a.type) : ''}</div>
+        </div>
+        <div class="score-badge${rated ? '' : ' is-empty'}">
+          <span>MY RATING</span>
+          <b>${rated ? fmtStars(a.stars) : '—'}</b>
+          <em>${rated ? '/ 5' : '未评'}</em>
+        </div>
+      </div>
+
+      <dl class="kv">
+        <dt>流派</dt><dd>${esc((a.genres || []).join(' / ') || '未标注')}</dd>
+        <dt>国家或地区</dt><dd>${esc(a.country || '未知')}</dd>
+        <dt>语言</dt><dd>${esc(a.language_display || a.language || '未知')}</dd>
+        <dt>网站评分</dt><dd>${a.mb_score != null ? 'MusicBrainz ' + a.mb_score + '/5（' + (a.mb_votes || 0) + ' 票）' : '无'}</dd>
+        <dt>评价版本</dt><dd>${a.review_count || revs.length || 0} 条</dd>
+      </dl>
+
+      <section class="detail-section" aria-label="评价记录">
+        <div class="sect-title-dark"><span>评价记录</span><i>${revs.length} 条版本 · ${eff ? '当前 ★' + fmtStars(eff.stars) : '当前未评'}</i></div>
+        ${eff ? '<p class="rev-note">删除当前生效的评价会回退到上一条；如果这是唯一一条，这张会回到未评分。历史版本也可单独删除，前后版本会自动接上。</p>' : ''}
+        <div class="rev-list">${blocks}</div>
+      </section>
+
+      <div class="danger-row">
+        <button type="button" class="danger" data-delalbum="${a.id}">删除这张（含全部评价）</button>
+        <div class="dnote">删除前会先把专辑、评价与维度写成 JSON 备份到 data/deleted/，可还原。</div>
+      </div>
+    </div>`;
+}
+
+async function deleteReview(id){
+  const rv = (state.profile && state.profile.reviews || []).find(r => r.review_id === Number(id))
+          || state.reviews.find(r => r.review_id === Number(id));
+  if (!rv) { toast('找不到这条评价，刷新后再试', true); return; }
+  const albumTitle = (state.profile && state.profile.id === rv.album_id && state.profile.title)
+    || rv.album_title
+    || ((state.lib.find(a => a.album_id === rv.album_id) || {}).title)
+    || '这张专辑';
+  const starTxt = rv.stars != null ? '★' + fmtStars(rv.stars) : '无评分原话';
+  const effectTxt = rv.is_effective
+    ? '这是当前生效的版本。删除后会自动回退到上一条；若没有更早的版本，这张专辑会回到未评分。'
+    : '这是改口链中的一条历史版本。删除后，它前后的版本会自动接上，当前评分不受影响。';
+  const ok = await askConfirm({
+    kicker: 'DELETE REVIEW / 删除评价',
+    title: '删除这条评价？',
+    body: `《${albumTitle}》· ${starTxt} · ${fmtTime(rv.created_at)}。\n\n${effectTxt}\n\n删前会在 data/deleted/ 留一份 JSON 备份。`,
+    confirmText: '删除这条评价'
+  });
+  if (!ok) return;
+
+  try{
+    const r = await fetch(`/api/reviews/${id}/delete`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({confirm: true})
+    });
+    const d = await r.json();
+    if (!d.ok){ toast(d.error || '删除失败', true); return; }
+    if (rv.is_effective){
+      toast(d.new_effective_id ? '已删除，当前评分回退到上一版本' : '已删除，这张专辑回到未评分');
+    } else {
+      toast('已删除这条历史评价');
+    }
+    await refreshStats();
+    if (state.detailId){ await loadDetail(state.detailId); }
+    else { await loadDrawer(); }
+  }catch(e){
+    toast('删除失败：' + (e.message || e), true);
+  }
+}
+
+async function deleteAlbum(id){
+  const a = (state.profile && state.profile.id === Number(id)) ? state.profile
+          : state.lib.find(x => x.album_id === Number(id));
+  const title = a ? a.title : '这张专辑';
+  const count = a && (a.review_count ?? (a.reviews || []).length);
+  const ok = await askConfirm({
+    kicker: 'DELETE ALBUM / 删除专辑',
+    title: `删除《${title}》？`,
+    body: `会连同这张专辑的${count != null ? ' ' + count + ' 条评价、' : '全部评价、'}维度与元数据一起删除。\n\n删前会把完整快照落成 JSON 备份到 data/deleted/，之后可以还原。`,
+    confirmText: '删除整张专辑'
+  });
+  if (!ok) return;
+  try{
+    const r = await fetch(`/api/albums/${id}/delete`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({confirm: true})
+    });
+    const d = await r.json();
+    if (!d.ok){ toast(d.error || '删除失败', true); return; }
+    toast('已删除专辑，备份已写入 data/deleted/');
+    state.detailId = null; state.profile = null;
+    closeLib();
+    await refreshStats();
+  }catch(e){
+    toast('删除失败：' + (e.message || e), true);
+  }
+}
+
+/* ── 用户画像面板 ── */
+const pfPanel = document.getElementById('pf-panel');
+const pfScrim = document.getElementById('pf-scrim');
+const pfBody = document.getElementById('pf-body');
+const pfRegen = document.getElementById('pf-regen');
+let pfBusy = false, pfTimer = null;
+
+function pfBarRows(items, opts){
+  const o = opts || {};
+  const max = Math.max(1, ...items.map(x => o.value(x)));
+  return items.map(x => {
+    const v = o.value(x);
+    const label = o.label(x);
+    const neg = o.neg ? o.neg(x) : false;
+    return `<div class="pf-bar-row${neg ? ' neg' : ''}">
+      <span class="pf-bar-name">${esc(o.name(x))}</span>
+      <span class="pf-bar-val">${esc(label)}</span>
+      <div class="pf-bar-track"><i style="width:${Math.max(5, Math.round(v / max * 100))}%"></i></div>
+    </div>`;
+  }).join('');
+}
+
+function renderProfile(d, narrative, source, note){
+  const st = d.stats || {};
+  const top = d.top_genres || [];
+  const avoid = d.avoid_genres || [];
+  const dims = d.dimensions || [];
+  const maxDim = Math.max(1, ...dims.map(x => Math.abs(Number(x.avg_polarity) || 0)));
+  const dimRows = dims.slice(0, 8).map(x => {
+    const p = Number(x.avg_polarity) || 0;
+    return `<div class="pf-bar-row${p < 0 ? ' neg' : ''}">
+      <span class="pf-bar-name">${esc(x.dim_zh || DIM_NAMES[x.dim] || x.dim)}</span>
+      <span class="pf-bar-val">${p > 0 ? '+' : ''}${p.toFixed(2)} · ${x.mentions} 次</span>
+      <div class="pf-bar-track"><i style="width:${Math.max(6, Math.round(Math.abs(p) / maxDim * 100))}%"></i></div>
+    </div>`;
+  }).join('');
+  const tags = (items, cls) => (items || []).map(x =>
+    `<span class="pf-tag ${cls || ''}">${esc(x.name)} <b>${x.count}</b></span>`).join('');
+  const mems = (d.memories || []).map(m => {
+    const pos = (m.polarity || 0) >= 0;
+    const ev = m.evidence_count ? ` · ${m.evidence_count} 条评价证据` : '';
+    return `<div class="pf-mem">
+      <span class="pol${pos ? '' : ' neg'}">${pos ? '正向' : '负向'}</span>
+      <div>${esc(m.statement || '')}<small>${m.basis === 'explicit' ? '你明确写的' : '从评价推断'}${ev}</small></div>
+    </div>`;
+  }).join('');
+  const themes = list => (list || []).length
+    ? `<ul class="pf-list">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
+    : `<p class="pf-empty">还不够多，先多记几条带原话的评价。</p>`;
+  const drift = (d.taste_drift || []).length
+    ? `<div class="pf-drift">${d.taste_drift.map(x =>
+        `<span>${esc(x.year || '—')} · 均分 ${esc(x.avg_stars ?? '—')}（${esc(x.reviews ?? 0)} 条）</span>`).join('')}</div>`
+    : `<p class="pf-empty">记录还在同一年里，暂时看不出年度漂移。</p>`;
+
+  const rated = st.would_relisten_rate != null;
+  pfBody.innerHTML = `
+    <div class="pf-portrait${source === 'rule' && note && note.includes('正在生成') ? ' is-loading' : ''}" id="pf-portrait">
+      <div class="pf-portrait-label">
+        <b>${source === 'llm' ? 'AI PORTRAIT' : 'RULE PORTRAIT'}</b>
+        <span>${source === 'llm' ? '模型根据你的档案写成' : '规则综述'}</span>
+      </div>
+      <p class="pf-portrait-text" id="pf-portrait-text">${esc(narrative || d.summary || '')}</p>
+      ${note ? `<p class="pf-note" id="pf-note">${esc(note)}</p>` : '<p class="pf-note" id="pf-note"></p>'}
+    </div>
+    <div class="pf-stats">
+      <div class="pf-stat acid"><b>${esc(st.albums ?? 0)}</b><span>专辑 / Albums</span></div>
+      <div class="pf-stat"><b>${esc(st.reviews ?? 0)}</b><span>评价 / Reviews</span></div>
+      <div class="pf-stat"><b>${st.avg_stars != null ? Number(st.avg_stars).toFixed(2) : '—'}</b><span>平均分 / Avg</span></div>
+      <div class="pf-stat"><b>${rated ? Math.round(st.would_relisten_rate * 100) + '%' : '—'}</b><span>愿意再听 / Replay</span></div>
+    </div>
+    <div class="pf-grid">
+      <section class="pf-card">
+        <h4><span>偏爱的流派</span><i>Top genres</i></h4>
+        ${top.length ? pfBarRows(top, {
+          value: x => x.albums || 1,
+          name: x => x.genre,
+          label: x => (x.avg_stars != null ? Number(x.avg_stars).toFixed(1) + '★ · ' : '') + (x.albums || 0) + ' 张'
+        }) : '<p class="pf-empty">还没有形成明显的流派偏好。</p>'}
+      </section>
+      <section class="pf-card">
+        <h4><span>要避开的流派</span><i>Avoid</i></h4>
+        ${avoid.length ? pfBarRows(avoid, {
+          value: x => x.albums || 1,
+          name: x => x.genre,
+          label: x => (x.avg_stars != null ? Number(x.avg_stars).toFixed(1) + '★ · ' : '') + (x.albums || 0) + ' 张',
+          neg: () => true
+        }) : '<p class="pf-empty">目前没有明显低分的流派。</p>'}
+      </section>
+      <section class="pf-card">
+        <h4><span>最在意的维度</span><i>Dimensions</i></h4>
+        ${dimRows || '<p class="pf-empty">写评价时提到制作、人声、编曲等维度后，这里会显示你的敏感项。</p>'}
+      </section>
+      <section class="pf-card">
+        <h4><span>收藏分布</span><i>Decades / 地区 / 语言</i></h4>
+        ${(d.decades || []).length ? `<div class="pf-tagwrap" style="margin-bottom:10px">${(d.decades || []).map(x => `<span class="pf-tag">${esc(x.name)} <b>${x.count}</b></span>`).join('')}</div>` : ''}
+        ${(d.countries || []).length ? `<div class="pf-tagwrap" style="margin-bottom:10px">${tags(d.countries)}</div>` : ''}
+        ${(d.languages || []).length ? `<div class="pf-tagwrap">${tags(d.languages, 'hot')}</div>` : ''}
+        ${!(d.decades || []).length && !(d.countries || []).length && !(d.languages || []).length ? '<p class="pf-empty">还没有足够的元数据。</p>' : ''}
+      </section>
+      <section class="pf-card wide">
+        <h4><span>长期偏好记忆</span><i>${(d.memories || []).length} 条生效</i><button type="button" data-pf-prefs>管理</button></h4>
+        ${mems || '<p class="pf-empty">推断偏好至少需要 2 条评价证据；现在还没有稳定的长期倾向。</p>'}
+      </section>
+      <section class="pf-card">
+        <h4><span>你会反复夸</span><i>Praise</i></h4>
+        ${themes(d.praise_themes)}
+      </section>
+      <section class="pf-card">
+        <h4><span>你会反复嫌</span><i>Complaints</i></h4>
+        ${themes(d.complaint_themes)}
+      </section>
+      <section class="pf-card wide">
+        <h4><span>还没碰过的流派</span><i>Unseen</i></h4>
+        ${(d.unseen_genres || []).length ? `<div class="pf-tagwrap">${(d.unseen_genres || []).map(x => `<span class="pf-tag">${esc(x)}</span>`).join('')}</div>` : '<p class="pf-empty">暂时没有待探索的流派。</p>'}
+        <div style="margin-top:14px">${drift}</div>
+      </section>
+    </div>
+    <p class="pf-foot">画像只读：不改动评价与偏好记忆。「推断偏好」必须有至少 2 条评价作为证据，单次对话不会升级为长期偏好。</p>`;
+}
+
+async function generateProfileNarrative(){
+  const portrait = document.getElementById('pf-portrait');
+  const textEl = document.getElementById('pf-portrait-text');
+  const noteEl = document.getElementById('pf-note');
+  if (portrait && textEl){
+    portrait.classList.add('is-loading');
+    textEl.textContent = (state.taste && state.taste.summary) || '正在生成…';
+    if (noteEl) noteEl.textContent = '正在根据你的评价生成模型画像…';
+  }
+  pfRegen.disabled = true;
+  try{
+    const r = await fetch('/api/profile/generate', {method: 'POST'});
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    state.taste = d;
+    renderProfile(d, d.narrative || d.summary, d.source || 'rule', d.note || '');
+  }catch(e){
+    if (portrait){ portrait.classList.remove('is-loading'); }
+    if (noteEl) noteEl.textContent = '模型画像生成失败，先保留规则综述：' + (e.message || e);
+  }finally{
+    pfRegen.disabled = false;
+  }
+}
+
+async function loadProfile(){
+  clearTimeout(pfTimer);
+  pfBody.innerHTML = skeleton();
+  try{
+    const r = await fetch('/api/profile?refresh=true', {cache: 'no-store'});
+    if (r.status === 404) throw new Error('服务端还没加载画像接口（多半是还在跑旧进程），重启 ./run.sh 后刷新页面即可');
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    state.taste = d;
+    renderProfile(d, d.summary, 'rule', '正在根据你的评价生成模型画像…');
+    generateProfileNarrative();
+  }catch(e){
+    pfBody.innerHTML = `<div class="state-box"><b>画像读取失败</b><span>${esc(e.message || e)}</span><button type="button" class="btn-ghost" id="pf-retry">重试</button></div>`;
+    const retry = document.getElementById('pf-retry');
+    if (retry) retry.addEventListener('click', loadProfile);
+  }
+}
+
+function openProfile(){
+  clearTimeout(pfTimer);
+  pfPanel.hidden = false; pfScrim.hidden = false;
+  requestAnimationFrame(() => { pfPanel.classList.add('on'); pfScrim.classList.add('on'); });
+  document.getElementById('pf-close').focus();
+  loadProfile();
+}
+
+function closeProfile(){
+  pfPanel.classList.remove('on'); pfScrim.classList.remove('on');
+  pfTimer = setTimeout(() => { pfPanel.hidden = true; pfScrim.hidden = true; }, 280);
+}
+
+/* ── 抽屉事件 ── */
+document.getElementById('open-lib').addEventListener('click', () => openDrawer('albums'));
+document.getElementById('open-reviews').addEventListener('click', () => openDrawer('reviews'));
+document.getElementById('open-profile').addEventListener('click', openProfile);
+document.getElementById('open-profile-m').addEventListener('click', openProfile);
+document.getElementById('pf-close').addEventListener('click', closeProfile);
+pfScrim.addEventListener('click', closeProfile);
+pfRegen.addEventListener('click', generateProfileNarrative);
+pfBody.addEventListener('click', e => {
+  if (e.target.closest('[data-pf-prefs]')){
+    closeProfile();
+    openDrawer('prefs');
+  }
+});
+document.getElementById('dclose').addEventListener('click', closeLib);
+scrim.addEventListener('click', closeLib);
+document.querySelectorAll('.dtab').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+dq.addEventListener('input', () => { state.q = dq.value; renderCurrentList(); });
+dsort.addEventListener('change', () => { state.sort = dsort.value; renderCurrentList(); });
+
+dbody.addEventListener('click', e => {
+  const back = e.target.closest('[data-back]');
+  if (back){
+    state.detailId = null; state.profile = null; state.tab = 'albums';
+    state.sort = 'rating'; state.q = ''; dq.value = '';
+    syncTabs(); configureControls(); loadDrawer();
+    return;
+  }
+  const retry = e.target.closest('[data-retry]');
+  if (retry){ loadDrawer(); return; }
+  const prefAdd = e.target.closest('[data-pref-add]');
+  if (prefAdd){ e.preventDefault(); addPref(); return; }
+  const prefToggle = e.target.closest('[data-pref-toggle]');
+  if (prefToggle){ e.preventDefault(); togglePref(prefToggle.dataset.prefToggle, prefToggle.dataset.prefStatus); return; }
+  const prefDel = e.target.closest('[data-pref-del]');
+  if (prefDel){ e.preventDefault(); deletePref(prefDel.dataset.prefDel); return; }
+  const delRev = e.target.closest('[data-delrev]');
+  if (delRev){ e.preventDefault(); deleteReview(delRev.dataset.delrev); return; }
+  const delAlbum = e.target.closest('[data-delalbum]');
+  if (delAlbum){ e.preventDefault(); deleteAlbum(delAlbum.dataset.delalbum); return; }
+  const open = e.target.closest('[data-open]');
+  if (open){ e.preventDefault(); loadDetail(open.dataset.open); return; }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){
+    if (!modalScrim.hidden){ closeModal(false); return; }
+    if (pfPanel.classList.contains('on')){ closeProfile(); return; }
+    if (drawer.classList.contains('on')) closeLib();
+  }
+  if (e.key === '/' && document.activeElement !== input && !drawer.classList.contains('on')
+      && modalScrim.hidden && !pfPanel.classList.contains('on')){
+    e.preventDefault(); openDrawer('albums');
+  }
+});
+
+greet(); refreshStats(); autoGrow(); input.focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# 环境与密钥
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+
+# 数据与运行时产物（数据库永不入库）
+data/
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+
+# 系统杂项
+.DS_Store
+.devflow/
