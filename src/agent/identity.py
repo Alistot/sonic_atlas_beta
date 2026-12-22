@@ -120,6 +120,47 @@ def _placeholder(status: str, q=None, raw: str = "", resolution: dict | None = N
     }
 
 
+def _library_title_hit(kb, text: str) -> bool:
+    """裸短标题防线（G17）：短输入在库里命中专辑标题或别名 → 是新专辑请求。
+
+    只做精确归一匹配（find_in_library + find_by_alias），不触网、不做模糊，
+    保证判定是确定性的。
+    """
+    if kb is None:
+        return False
+    t = (text or "").strip().strip("《》\"“”")
+    if not t:
+        return False
+    try:
+        if kb.music.find_in_library(t, None):
+            return True
+        return core.find_by_alias(kb.conn, t) is not None
+    except Exception:
+        _log.warning("裸短标题库检查失败 text=%s", t, exc_info=True)
+        return False
+
+
+def _record_resolution(kb, t: str, status: str, seed_or_result: dict,
+                       session_id: str | None = None) -> None:
+    """识别留痕（G16）：候选/来源/置信度落盘，事后可审计。尽力而为不阻断。"""
+    try:
+        from albumdb.repositories.identity_resolution import save_identity_resolution
+        res = seed_or_result.get("resolution") or {}
+        chosen = res.get("chosen") or (seed_or_result if status == "matched" else None)
+        save_identity_resolution(
+            kb.conn, user_input=t, status=status,
+            entity_type=(chosen or {}).get("entity_type") or seed_or_result.get("entity_type"),
+            confidence=float(seed_or_result.get("confidence") or 0.0),
+            canonical_entity=chosen or {},
+            candidates=res.get("candidates") or [],
+            evidence=chosen.get("evidence") if isinstance(chosen, dict) else None,
+            source_ids={"queried": res.get("sources_queried") or [],
+                        "failed": res.get("providers_failed") or []},
+            session_id=session_id)
+    except Exception:
+        _log.warning("识别留痕失败 input=%s status=%s", t, status, exc_info=True)
+
+
 def resolve(kb, llm, text: str, slots: dict | None = None,
             sess: dict | None = None, *, providers=None) -> dict:
     """返回 seed（含 status / resolution）。调用方必须按 status 分支。"""
@@ -142,7 +183,12 @@ def resolve(kb, llm, text: str, slots: dict | None = None,
     # 1) 纯指代 / 没点名新专辑的追问 → 沿用上一张
     if last.get("title"):
         if not has_new and (_POINTER.search(t) or _FOLLOWUP.search(t) or len(t) <= 12):
-            return _seed_from_last(last)
+            # G17 收窄：无指代词的裸短标题若命中库内专辑/别名，是新请求不是追问
+            if not (_POINTER.search(t) or _FOLLOWUP.search(t)) and \
+                    _library_title_hit(kb, t):
+                pass  # 落到下面的 resolver 流程
+            else:
+                return _seed_from_last(last)
         if _SIMILAR_TO_LAST.search(t) and not has_new:
             return _seed_from_last(last)
 
@@ -174,8 +220,12 @@ def resolve(kb, llm, text: str, slots: dict | None = None,
         seed = attach_library(kb, seed)
         if seed.get("in_library"):
             seed["status"] = "matched"
+        _record_resolution(kb, t, seed["status"], seed,
+                           session_id=sess.get("session_id"))
         return seed
 
+    _record_resolution(kb, t, status, _placeholder(status, q, t, result),
+                       session_id=sess.get("session_id"))
     return _placeholder(status, q, t, result)
 
 
