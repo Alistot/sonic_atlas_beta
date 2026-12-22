@@ -62,6 +62,12 @@ SESSIONS: dict[str, dict] = orchestrator.sessions
 
 if config.WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(config.WEB_DIR)), name="static")
+    # Phase 7：index.html 用相对路径（"styles/main.css"、"js/*.js"）引用资源，
+    # GET / 与 /static/index.html 都必须能取到 → 子目录再各挂一层
+    for _sub in ("styles", "js"):
+        _d = config.WEB_DIR / _sub
+        if _d.exists():
+            app.mount(f"/{_sub}", StaticFiles(directory=str(_d)), name=_sub)
 
 
 class ChatIn(BaseModel):
