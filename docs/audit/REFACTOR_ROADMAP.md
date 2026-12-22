@@ -2,7 +2,7 @@
 
 > 原则：每个 Phase 结束时 226 条测试必须全绿；每个 Phase 一次 git 提交；数据保护动作按 DATA_MIGRATION_PLAN 执行。
 
-## Phase 1 — 地基（对应目标架构 Foundation）
+## Phase 1 — 地基（✅ 已完成（提交 a8f3d8e~be3f295 系列））（对应目标架构 Foundation）
 
 1. **迁移框架**（解 🔴G28）：migrations/ 目录 + runner + 版本读取；V001 约束、V002 补表按 DATA_MIGRATION_PLAN。
 2. **修 🔴G11**：INTENT_SYSTEM 提示词补全 7 意图（correct/artist_chat）+ 对应路由回归测试。
@@ -11,7 +11,7 @@
 
 **验收**：迁移可重复执行幂等；故意坏 key 场景（LLM 表达"更正"）路由正确。
 
-## Phase 2 — 数据层拆分（Database & Domain）
+## Phase 2 — 数据层拆分（✅ 已完成）（Database & Domain）
 
 1. store.py（1390 行）按域拆为 repositories：album/artist/review/track/preference/relationship/research/recommendation/conversation/session。
 2. Unit of Work 事务边界（解 🟠G29 半成品风险）；连接工厂统一（解 🟡G30）。
@@ -20,7 +20,7 @@
 
 **验收**：行数核对表比对；拆分后所有测试不改动语义通过（允许 import 路径 shim 兼容期）。
 
-## Phase 3 — 编排与 Agent 统一（Orchestration）
+## Phase 3 — 编排与 Agent 统一（✅ 核心完成（SSE 逐事件推送留待 Phase 6 异步化））（Orchestration）
 
 1. core/orchestrator 重构：AgentTask schema、BaseAgent（execute/validate/format_response）、标准化 AgentResponse（success/agent/intent/message/data/evidence/trace/errors/metadata）。
 2. 4 个 agent 统一 `run(ctx) -> AgentReply` 签名（解 🟠G9）。
@@ -28,7 +28,7 @@
 
 **验收**：新增一个最小意图（如 help）只需改 1 处注册而非 3 处；trace 在重启后可查。
 
-## Phase 4 — 识别与研究强化（Identity & Research）
+## Phase 4 — 识别与研究强化（✅ 已完成（基准集 20 例））（Identity & Research）
 
 1. identity 兜底收窄（解 🟡G17：`len<=12` 误沿用、别名 LIMIT 1 升级 multiple）。
 2. provider 健壮性（解 🟡G14）：统一 HTTP 栈、429/Retry-After 退避、Spotify token 刷新、provider_status 真实反映。
@@ -38,7 +38,7 @@
 
 **验收**：基准集全绿；`A & B` 与 `A, B` 合并同簇的单元测试。
 
-## Phase 5 — 记忆系统完善（Memory）
+## Phase 5 — 记忆系统完善（🔄 进行中）（Memory）
 
 1. MemoryManager 门面：六层显式接口（工作/会话/episodic/semantic/preference/snapshot）。
 2. profile_snapshot 版本化 + 口味演变查询（解 🟠G19）。

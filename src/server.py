@@ -409,6 +409,65 @@ def feedback(body: FeedbackIn):
     return {"ok": True, "recorded": body.action, "updated_event": updated}
 
 
+# ---------- 记忆系统（Phase 5）：口味画像快照 ----------
+
+from albumdb.repositories.profile_snapshots import (  # noqa: E402
+    list_profile_snapshots as _list_profile_snapshots,
+    snapshot_diff as _snapshot_diff,
+)
+from src.knowledge_base.analysis.memory_manager import MemoryManager  # noqa: E402
+
+_memory: MemoryManager | None = None
+
+
+def _memory_manager() -> MemoryManager:
+    """绑定当前 kb 的记忆门面；kb 被替换（测试/重连）时重建，working 层随之刷新。"""
+    global _memory
+    if _memory is None or _memory.kb is not kb:
+        _memory = MemoryManager(kb)
+    return _memory
+
+
+@app.get("/api/memory/snapshots")
+def memory_snapshots(limit: int = 100):
+    """口味画像快照列表（含完整 payload），按时间倒序。"""
+    return {"ok": True, "snapshots": _list_profile_snapshots(
+        kb.conn, limit=min(max(1, limit), 500))}
+
+
+@app.post("/api/memory/snapshot")
+def memory_snapshot_create(note: str | None = None):
+    """手动生成一份口味画像快照。"""
+    res = _memory_manager().snapshot(note=note)
+    return {"ok": True, "snapshot_id": res["snapshot_id"],
+            "stats": res["profile"].get("stats")}
+
+
+@app.get("/api/memory/snapshots/{snapshot_id}/diff")
+def memory_snapshot_diff(snapshot_id: int, against: int | None = None):
+    """两份快照对比（口味演变）。against 缺省取相邻旧快照；快照不足两个时
+    返回结构化失败而非 500。"""
+    rows = _list_profile_snapshots(kb.conn)
+    if against is None:
+        idx = next((i for i, r in enumerate(rows) if r["id"] == snapshot_id), None)
+        if idx is None:
+            return JSONResponse({"ok": False, "reason": f"快照 {snapshot_id} 不存在"},
+                                status_code=404)
+        if idx + 1 >= len(rows):
+            return JSONResponse(
+                {"ok": False,
+                 "reason": f"快照 {snapshot_id} 是最早的记录，没有更旧的快照可比"},
+                status_code=200)
+        against = rows[idx + 1]["id"]
+    elif not any(r["id"] == against for r in rows):
+        return JSONResponse({"ok": False, "reason": f"快照 {against} 不存在"},
+                            status_code=404)
+    d = _snapshot_diff(kb.conn, against, snapshot_id)
+    if not d.get("ok"):
+        return JSONResponse(d, status_code=404)
+    return {"ok": True, "diff": d}
+
+
 @app.get("/")
 def index():
     f = config.WEB_DIR / "index.html"
