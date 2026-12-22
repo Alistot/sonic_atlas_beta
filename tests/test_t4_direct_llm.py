@@ -12,6 +12,7 @@
 import pytest
 
 from src.agent import external, identity
+from src.infrastructure.providers import editorial as editorial_impl
 from src.agent import llm as llm_mod
 from src.agent.chat_agent import ChatAgent
 from src.agent.recommend_agent import RecommendAgent
@@ -124,8 +125,10 @@ def test_pitchfork_hit_skips_rym(monkeypatch):
 
 
 def test_rym_used_only_when_pitchfork_misses(monkeypatch):
-    monkeypatch.setattr(external, "_pitchfork", lambda t, a: None)
-    monkeypatch.setattr(external, "_rym", lambda t, a: {
+    # 实现位于 infrastructure/providers/editorial.py（G5 依赖反转后迁移），
+    # monkeypatch 必须打在实现模块上才能影响 editorial() 的内部调用
+    monkeypatch.setattr(editorial_impl, "_pitchfork", lambda t, a: None)
+    monkeypatch.setattr(editorial_impl, "_rym", lambda t, a: {
         "site": "RateYourMusic", "url": "https://rateyourmusic.com/release/album/x/y/",
         "summary": "评分 3.7/5", "excerpts": []})
     got = external.editorial("X", "Y")
