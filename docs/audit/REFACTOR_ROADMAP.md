@@ -38,7 +38,7 @@
 
 **验收**：基准集全绿；`A & B` 与 `A, B` 合并同簇的单元测试。
 
-## Phase 5 — 记忆系统完善（🔄 进行中）（Memory）
+## Phase 5 — 记忆系统完善（✅ 已完成）（Memory）
 
 1. MemoryManager 门面：六层显式接口（工作/会话/episodic/semantic/preference/snapshot）。
 2. profile_snapshot 版本化 + 口味演变查询（解 🟠G19）。
@@ -47,7 +47,7 @@
 
 **验收**：单条评价→偏好生成的既有测试全绿；snapshot 可对比历史。
 
-## Phase 6 — 推荐引擎拆分（Recommendation Engine）
+## Phase 6 — 推荐引擎拆分（✅ 已完成，含 SSE 实时化）（Recommendation Engine）
 
 1. 从 RecommendAgent 抽出独立引擎：candidates（多源：关系/流派/同艺人/LLM）/ verifier / feature extraction / ranker（权重可配、模式化）/ explainer / feedback（解 🟠G21/G22）。
 2. ranker 独立单元测试（给定特征与偏好 → 确定性排序）。
@@ -55,7 +55,7 @@
 
 **验收**：同一输入下排序可复现；verify 并发后总耗时 < 串行 1/3；反馈闭环回归全绿。
 
-## Phase 7 — 前端模块化（Frontend）
+## Phase 7 — 前端模块化（✅ 已完成，保守拆分）（Frontend）
 
 1. 拆 web/index.html → styles/ + js/（api.js / chat.js / library.js / profile.js / recommend.js），保持视觉不变（解 🟠G35）；移除 scripts/patch_*.py 模式。
 2. 补视图：推荐历史、关系浏览器（仅基于已验证 music_relationship 数据）、相册手动建档/别名/曲目评价四个未接 API 的入口（解 🟡G37）。
@@ -63,7 +63,7 @@
 
 **验收**：所有现有交互手工回归清单过一遍；无 CSP 报错。
 
-## Phase 8 — 集成验证（Integration）
+## Phase 8 — 集成验证（✅ 已完成，340 tests）（Integration）
 
 1. 全量测试 + 基准 + API 层 HTTP 测试（TestClient 补 test_t15 只测函数的缺口）。
 2. 重启恢复演练（会话/指代/确认跨重启）、离线模式演练（拔 LLM key + 断网跑核心链路）。
@@ -72,7 +72,7 @@
 
 **验收**：验收标准 20 条逐项核对（见 spec §17），产出核对表。
 
-## Phase 9 — 文档（Documentation）
+## Phase 9 — 文档（✅ 已完成）（Documentation）
 
 1. 清理 10 处文档漂移（GAP_ANALYSIS §9 清单）。
 2. 产出：ARCHITECTURE.md（重写）、DATABASE.md、AGENT_DESIGN.md、MEMORY_DESIGN.md、RECOMMENDATION_ENGINE.md、API.md、DEVELOPMENT.md、MIGRATION_REPORT.md；README 更新。
