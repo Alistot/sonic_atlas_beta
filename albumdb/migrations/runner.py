@@ -119,6 +119,14 @@ def _postcheck_v002(conn: sqlite3.Connection) -> None:
             raise MigrationError(f"V002 后置校验失败：{table} 未创建")
 
 
+def _postcheck_v003(conn: sqlite3.Connection) -> None:
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_trace'"
+    ).fetchone()
+    if not exists:
+        raise MigrationError("V003 后置校验失败：task_trace 未创建")
+
+
 # 版本 → {sql 文件, 前置/后置校验}
 MIGRATIONS: list[dict] = [
     {
@@ -134,6 +142,13 @@ MIGRATIONS: list[dict] = [
         "sql_file": "V002_add_memory_tables.sql",
         "pre_check": _precheck_v002,
         "post_check": _postcheck_v002,
+    },
+    {
+        "version": "V003",
+        "name": "add_task_trace",
+        "sql_file": "V003_add_task_trace.sql",
+        "pre_check": None,
+        "post_check": _postcheck_v003,
     },
 ]
 

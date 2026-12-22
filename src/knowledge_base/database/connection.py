@@ -23,6 +23,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(schema)
     conn.commit()
     _migrate(conn, schema)
+    # 版本化迁移（Phase 1）：KnowledgeBase 的独立初始化路径也必须应用，
+    # 否则该路径创建的库永远拿不到 V001+ 的新 schema（Phase 3 调试发现）
+    core._apply_migrations(conn)
     # 索引漂移自愈：任何旁路写入 / 历史缺行都在初始化时重建，不把错误留到检索时
     if core.ensure_fts_index(conn):
         _log.warning("review_fts 已按 review 全量重建")

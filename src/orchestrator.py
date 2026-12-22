@@ -5,12 +5,16 @@
 - 待确认候选（resolver_pick / album_pick / manual_album / confirm_delete）在这里接续；
 - 同一 session 的请求串行化（每会话一把 RLock），避免线程池并发交错改写 pending；
 - 每轮对话写入 conversation_turn，内存保留最近 12 轮；首次加载从 SQLite 接回
-  last_album / pending / confirm_delete / 最近对话，进程重启后指代仍成立。
+  last_album / pending / confirm_delete / 最近对话，进程重启后指代仍成立；
+- Phase 3：每次 dispatch 生成 AgentTask（task_id 贯穿日志/SSE），执行轨迹
+  落库 task_trace（重启可查，解 G12），标准化响应见 src/agent/base.py。
 """
 from __future__ import annotations
 
 import logging
 import threading
+import time
+import uuid
 from datetime import datetime
 
 from .agent.chat_agent import ChatAgent
@@ -18,7 +22,7 @@ from .agent.correct_agent import CorrectAgent
 from .agent.ingest_agent import IngestAgent, parse_selection
 from .agent.recommend_agent import RecommendAgent
 from .agent.router import route
-from .core.schemas import PendingState, RoutedIntent, validate_logged
+from .core.schemas import AgentTask, PendingState, RoutedIntent, validate_logged
 from albumdb import store as db
 
 _log = logging.getLogger(__name__)
@@ -110,6 +114,16 @@ class Orchestrator:
                 sess["last_album_id"] = pending["album_id"]
 
         intent = routed["intent"]
+        task = AgentTask(
+            task_id=uuid.uuid4().hex[:16], session_id=session_id,
+            user_input=message, intent=intent, status="running")
+        _AGENT_BY_INTENT = {"ingest": "ingest", "correct": "correct",
+                            "recommend": "recommend", "library_query": "chat",
+                            "artist_chat": "chat", "album_chat": "chat",
+                            "smalltalk": "chat"}
+        agent_name = _AGENT_BY_INTENT.get(intent, "chat")
+        llm_calls_before = getattr(llm, "calls", 0) if llm else 0
+        t0 = time.monotonic()
         if intent == "ingest":
             reply = IngestAgent(kb, llm).run(message, routed, pending, sess)
         elif intent == "correct":
@@ -124,6 +138,21 @@ class Orchestrator:
             reply = ChatAgent(kb, llm).album_chat(message, routed, sess)
         else:
             reply = ChatAgent(kb, llm).smalltalk()
+        duration_ms = int((time.monotonic() - t0) * 1000)
+        llm_calls = max(0, (getattr(llm, "calls", 0) - llm_calls_before)) if llm else 0
+
+        # trace 落库（G12）：steps/耗时/调用计数持久化，重启可查。
+        # 失败只告警不阻断——轨迹观测是尽力而为，不能影响主链路。
+        try:
+            db.save_task_trace(
+                kb.conn, task_id=task.task_id, session_id=session_id,
+                agent=agent_name, intent=intent, status="done",
+                steps=reply.trace or [],
+                evidence=reply.data.get("evidence") if isinstance(reply.data, dict) else None,
+                llm_calls=llm_calls, provider_calls=0,
+                total_duration_ms=duration_ms)
+        except Exception:
+            _log.warning("task %s 轨迹落库失败", task.task_id, exc_info=True)
 
         data = reply.data or {}
         new_pending = data.get("pending")
@@ -170,4 +199,5 @@ class Orchestrator:
             "at": datetime.now().isoformat(timespec="seconds"),
             "user": message, "intent": intent})
         sess["history"] = sess["history"][-20:]
-        return {"intent": intent, "routed": routed, "reply": reply}
+        return {"intent": intent, "routed": routed, "reply": reply,
+                "task_id": task.task_id, "task": task}

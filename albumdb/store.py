@@ -111,6 +111,11 @@ from .repositories.stats import (
     all_genre_names,
     stats,
 )
+from .repositories.task_trace import (
+    get_task_trace,
+    recent_task_traces,
+    save_task_trace,
+)
 
 
 # ---------------------------------------------------------------- 兼容垫片
@@ -121,6 +126,7 @@ from .repositories.stats import (
 _REPOS_MODULES = (
     _connection_mod, _albums_mod, _reviews_mod, _preferences_mod,
     _relationships_mod, _recommendations_mod, _conversations_mod, _stats_mod,
+    sys.modules["albumdb.repositories.task_trace"],
 )
 
 

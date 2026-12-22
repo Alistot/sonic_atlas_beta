@@ -80,6 +80,30 @@ class IdentitySeed(_CoreModel):
     title_input: str | None = None
 
 
+class AgentTask(_CoreModel):
+    """编排层的统一任务单元（spec §5）。
+
+    一次 dispatch = 一个 AgentTask：task_id 贯穿日志/trace/SSE，
+    status 随执行推进（created → running → done/failed）。
+    trace 只记录动作与耗时，不存模型私有推理（spec §14）。
+    """
+    task_id: str
+    session_id: str
+    user_input: str
+    intent: str = "smalltalk"
+    status: Literal["created", "running", "done", "failed"] = "created"
+    context: dict = {}
+    entities: list = []
+    constraints: dict = {}
+    execution_plan: list = []
+    trace: list = []
+    llm_calls: int = 0
+    provider_calls: int = 0
+    started_at: str | None = None
+    finished_at: str | None = None
+    total_duration_ms: int = 0
+
+
 def validate_logged(model_cls: type[BaseModel], data: dict, *, where: str):
     """边界校验：成功返回实例；失败记 ERROR 并返回 None。
 

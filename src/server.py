@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from fastapi import FastAPI
+    from fastapi import FastAPI, HTTPException
     from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
 except ModuleNotFoundError as e:  # 用错解释器时给出可直接执行的下一步，而不是裸 traceback
@@ -98,6 +98,10 @@ def chat(body: ChatIn):
                        "source": routed.get("source", "rule")})
             result = dispatch(body.message, body.session_id, routed)
             reply = result["reply"]
+            task_id = result.get("task_id")
+            if task_id:
+                # 任务标识先于 trace 事件：前端可凭它查询完整轨迹（/api/tasks/{id}/trace）
+                yield sse({"type": "task", "task_id": task_id, "agent": reply.intent})
             for t in reply.trace:
                 yield sse(t)
             yield sse({"type": "message", "text": reply.text, "data": reply.data,
@@ -111,6 +115,21 @@ def chat(body: ChatIn):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/tasks/{task_id}/trace")
+def get_task_trace(task_id: str):
+    """任务执行轨迹查询（Phase 3 / G12：trace 落库后重启仍可查）。"""
+    row = db.get_task_trace(kb.conn, task_id)
+    if not row:
+        raise HTTPException(status_code=404, detail=f"任务 {task_id} 无轨迹记录")
+    return {"ok": True, "trace": row}
+
+
+@app.get("/api/tasks")
+def list_task_traces(session_id: str | None = None, limit: int = 50):
+    return {"ok": True, "traces": db.recent_task_traces(kb.conn, session_id=session_id,
+                                                        limit=min(limit, 200))}
 
 
 @app.get("/api/export.xlsx")
