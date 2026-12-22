@@ -106,6 +106,14 @@ def parse_query(text: str) -> Query | None:
     year_m = _YEAR_HINT.search(raw)
     year_hint = int(year_m.group(1)) if year_m else None
     th = _type_hint(raw)
+    # 类型词已经提取为 type_hint，就不该再留在标题里（"Creep EP" → "Creep"），
+    # 否则拿整串去目录检索反而降低标题相似度
+    if th == "EP":
+        t = re.sub(r"[\s\-]*(?:\bep\b|小专辑|迷你专辑)$", "", t, flags=re.I).strip()
+    elif th == "Single":
+        t = re.sub(r"[\s\-]*(?:\bsingle\b|单曲)$", "", t, flags=re.I).strip()
+    elif th == "Live":
+        t = re.sub(r"[\s\-]*(?:\blive\b|现场专辑|现场盘)$", "", t, flags=re.I).strip()
 
     quoted = _clean(_QUOTED.search(t).group(1)) if _QUOTED.search(t) else ""
     if quoted:

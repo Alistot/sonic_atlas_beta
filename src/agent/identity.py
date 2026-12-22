@@ -143,6 +143,8 @@ def _library_title_hit(kb, text: str) -> bool:
 def _record_resolution(kb, t: str, status: str, seed_or_result: dict,
                        session_id: str | None = None) -> None:
     """识别留痕（G16）：候选/来源/置信度落盘，事后可审计。尽力而为不阻断。"""
+    if kb is None or not hasattr(kb, "conn"):
+        return  # 基准集/离线场景无库可写，静默跳过
     try:
         from albumdb.repositories.identity_resolution import save_identity_resolution
         res = seed_or_result.get("resolution") or {}

@@ -1,26 +1,35 @@
 {
-  "version": "1.0",
-  "description": "Sonic Atlas 专辑识别基准集：覆盖常见专辑、独立/实验/小众与歧义输入。offline 用例用 catalog 固定外部目录事实；加 --live 时改用真实 MusicBrainz/iTunes 目录复核。",
+  "version": "1.1",
+  "description": "Sonic Atlas 专辑识别基准集：覆盖常见专辑、独立/实验/小众与歧义输入。offline 用例用 catalog 固定外部目录事实；加 --live 时改用真实 MusicBrainz/iTunes 目录复核。 1.1 扩充：类型线索（EP/单曲）、缺年份 partial、跨 provider 多艺人归一（G15）、错误艺人拒绝、多语言标题、同名消歧、小众独立、空目录防线。",
   "cases": [
     {
       "id": "parse-artist-title",
       "mode": "parse",
       "input": "聊聊 Rosalía 的 LUX",
-      "expect": {"title": "LUX", "artist": "Rosalía"},
+      "expect": {
+        "title": "LUX",
+        "artist": "Rosalía"
+      },
       "scope": "offline"
     },
     {
       "id": "parse-long-title",
       "mode": "parse",
       "input": "聊聊 The Microphones 的 The Glow, Pt. 2",
-      "expect": {"title": "The Glow, Pt. 2", "artist": "The Microphones"},
+      "expect": {
+        "title": "The Glow, Pt. 2",
+        "artist": "The Microphones"
+      },
       "scope": "offline"
     },
     {
       "id": "parse-year-hint",
       "mode": "parse",
       "input": "聊聊 2025 年的《The Glow, Pt. 2》",
-      "expect": {"title": "The Glow, Pt. 2", "year_hint": 2025},
+      "expect": {
+        "title": "The Glow, Pt. 2",
+        "year_hint": 2025
+      },
       "scope": "offline"
     },
     {
@@ -28,9 +37,22 @@
       "mode": "resolve",
       "input": "聊聊 Rosalía 的 LUX",
       "catalog": [
-        {"source": "musicbrainz", "title": "LUX", "artist": "Rosalía", "year": 2025, "type": "Album", "genres": ["西语前卫流行"]}
+        {
+          "source": "musicbrainz",
+          "title": "LUX",
+          "artist": "Rosalía",
+          "year": 2025,
+          "type": "Album",
+          "genres": [
+            "西语前卫流行"
+          ]
+        }
       ],
-      "expect": {"status": "matched", "title": "LUX", "artist": "Rosalía"},
+      "expect": {
+        "status": "matched",
+        "title": "LUX",
+        "artist": "Rosalía"
+      },
       "live": true,
       "scope": "offline"
     },
@@ -39,9 +61,22 @@
       "mode": "resolve",
       "input": "聊聊 BC,NR 的 Forever Howlong",
       "catalog": [
-        {"source": "musicbrainz", "title": "Forever Howlong", "artist": "Black Country, New Road", "year": 2025, "type": "Album", "genres": ["art rock"]}
+        {
+          "source": "musicbrainz",
+          "title": "Forever Howlong",
+          "artist": "Black Country, New Road",
+          "year": 2025,
+          "type": "Album",
+          "genres": [
+            "art rock"
+          ]
+        }
       ],
-      "expect": {"status": "matched", "title": "Forever Howlong", "artist": "Black Country, New Road"},
+      "expect": {
+        "status": "matched",
+        "title": "Forever Howlong",
+        "artist": "Black Country, New Road"
+      },
       "live": true,
       "scope": "offline"
     },
@@ -50,9 +85,22 @@
       "mode": "resolve",
       "input": "聊聊 The Smiths 的 The Queen Is Dead",
       "catalog": [
-        {"source": "musicbrainz", "title": "The Queen Is Dead", "artist": "The Smiths", "year": 1986, "type": "Album", "genres": ["indie rock"]}
+        {
+          "source": "musicbrainz",
+          "title": "The Queen Is Dead",
+          "artist": "The Smiths",
+          "year": 1986,
+          "type": "Album",
+          "genres": [
+            "indie rock"
+          ]
+        }
       ],
-      "expect": {"status": "matched", "title": "The Queen Is Dead", "artist": "The Smiths"},
+      "expect": {
+        "status": "matched",
+        "title": "The Queen Is Dead",
+        "artist": "The Smiths"
+      },
       "live": true,
       "scope": "offline"
     },
@@ -61,10 +109,33 @@
       "mode": "resolve",
       "input": "聊聊《Lux》",
       "catalog": [
-        {"source": "musicbrainz", "title": "Lux", "artist": "Disappears", "year": 2013, "type": "Album", "genres": ["post-rock"]},
-        {"source": "musicbrainz", "title": "LUX", "artist": "Rosalía", "year": 2025, "type": "Album", "genres": ["西语前卫流行"]}
+        {
+          "source": "musicbrainz",
+          "title": "Lux",
+          "artist": "Disappears",
+          "year": 2013,
+          "type": "Album",
+          "genres": [
+            "post-rock"
+          ]
+        },
+        {
+          "source": "musicbrainz",
+          "title": "LUX",
+          "artist": "Rosalía",
+          "year": 2025,
+          "type": "Album",
+          "genres": [
+            "西语前卫流行"
+          ]
+        }
       ],
-      "expect": {"status_in": ["multiple_matches", "partial_match"]},
+      "expect": {
+        "status_in": [
+          "multiple_matches",
+          "partial_match"
+        ]
+      },
       "live": true,
       "scope": "offline"
     },
@@ -73,9 +144,17 @@
       "mode": "resolve",
       "input": "聊聊《Everywhere at the End of Time》",
       "catalog": [
-        {"source": "musicbrainz", "title": "LUX", "artist": "Rosalía", "year": 2025, "type": "Album"}
+        {
+          "source": "musicbrainz",
+          "title": "LUX",
+          "artist": "Rosalía",
+          "year": 2025,
+          "type": "Album"
+        }
       ],
-      "expect": {"status": "not_found"},
+      "expect": {
+        "status": "not_found"
+      },
       "live": false,
       "scope": "offline"
     },
@@ -84,9 +163,20 @@
       "mode": "resolve",
       "input": "聊聊 小明 的 夏日限定",
       "catalog": [
-        {"source": "musicbrainz", "title": "夏日限定", "artist": "另一位艺人", "year": 2024, "type": "Album"}
+        {
+          "source": "musicbrainz",
+          "title": "夏日限定",
+          "artist": "另一位艺人",
+          "year": 2024,
+          "type": "Album"
+        }
       ],
-      "expect": {"status_in": ["not_found", "partial_match"]},
+      "expect": {
+        "status_in": [
+          "not_found",
+          "partial_match"
+        ]
+      },
       "live": false,
       "scope": "offline"
     },
@@ -94,15 +184,191 @@
       "id": "pointer-followup",
       "mode": "resolve",
       "input": "这张的制作有什么讲究？",
-      "context": {"last_album": {"title": "LUX", "artist": "Rosalía", "year": 2025, "album_id": null, "in_library": false}},
-      "expect": {"status": "matched", "title": "LUX", "artist": "Rosalía", "source": "session"},
+      "context": {
+        "last_album": {
+          "title": "LUX",
+          "artist": "Rosalía",
+          "year": 2025,
+          "album_id": null,
+          "in_library": false
+        }
+      },
+      "expect": {
+        "status": "matched",
+        "title": "LUX",
+        "artist": "Rosalía",
+        "source": "session"
+      },
       "scope": "offline"
     },
     {
       "id": "pointer-without-context",
       "mode": "resolve",
       "input": "这张的制作有什么讲究？",
-      "expect": {"status": "not_found", "needs_context": true},
+      "expect": {
+        "status": "not_found",
+        "needs_context": true
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "parse-ep-type-hint",
+      "mode": "parse",
+      "input": "聊聊 Radiohead 的 Creep EP",
+      "expect": {
+        "title": "Creep",
+        "type_hint": "EP"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "parse-single-type-hint",
+      "mode": "parse",
+      "input": "聊聊某乐队的 Creep 单曲",
+      "expect": {
+        "title": "Creep",
+        "type_hint": "Single"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-partial-missing-year",
+      "mode": "resolve",
+      "input": "聊聊 1997 年的《Radiate》",
+      "catalog": [
+        {
+          "source": "musicbrainz",
+          "title": "Radiate",
+          "artist": "超载",
+          "type": "Album"
+        }
+      ],
+      "expect": {
+        "status": "partial_match",
+        "title": "Radiate"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-multiartist-cross-source",
+      "mode": "resolve",
+      "input": "聊聊 Rosalía 的 Lux",
+      "catalog": [
+        {
+          "source": "musicbrainz",
+          "title": "Lux",
+          "artist": "Rosalía & Chen",
+          "year": 2025,
+          "type": "Album"
+        },
+        {
+          "source": "spotify",
+          "title": "Lux",
+          "artist": "Rosalía, Chen",
+          "year": 2025,
+          "type": "Album"
+        }
+      ],
+      "expect": {
+        "status": "matched",
+        "title": "Lux",
+        "artist": "Rosalía & Chen"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-wrong-artist-rejected",
+      "mode": "resolve",
+      "input": "聊聊 Radiohead 的 Loveless",
+      "catalog": [
+        {
+          "source": "musicbrainz",
+          "title": "Loveless",
+          "artist": "My Bloody Valentine",
+          "year": 1991,
+          "type": "Album"
+        }
+      ],
+      "expect": {
+        "status": "not_found"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-multilingual-title",
+      "mode": "resolve",
+      "input": "聊聊 米津玄師 的 パプリカ",
+      "catalog": [
+        {
+          "source": "itunes",
+          "title": "パプリカ",
+          "artist": "米津玄師",
+          "year": 2018,
+          "type": "Single"
+        }
+      ],
+      "expect": {
+        "status": "matched",
+        "title": "パプリカ",
+        "artist": "米津玄師"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-same-name-two-artists",
+      "mode": "resolve",
+      "input": "聊聊 Bladee 的 Lux",
+      "catalog": [
+        {
+          "source": "musicbrainz",
+          "title": "Lux",
+          "artist": "Rosalía",
+          "year": 2025,
+          "type": "Album"
+        },
+        {
+          "source": "musicbrainz",
+          "title": "Lux",
+          "artist": "Bladee",
+          "year": 2024,
+          "type": "Album"
+        }
+      ],
+      "expect": {
+        "status": "matched",
+        "title": "Lux",
+        "artist": "Bladee"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-obscure-indie",
+      "mode": "resolve",
+      "input": "聊聊 Her New Knife 的 Vantablack",
+      "catalog": [
+        {
+          "source": "musicbrainz",
+          "title": "Vantablack",
+          "artist": "Her New Knife",
+          "year": 2024,
+          "type": "Album"
+        }
+      ],
+      "expect": {
+        "status": "matched",
+        "title": "Vantablack",
+        "artist": "Her New Knife"
+      },
+      "scope": "offline"
+    },
+    {
+      "id": "resolve-empty-catalog-not-found",
+      "mode": "resolve",
+      "input": "聊聊《不存在的唱片 IX》",
+      "catalog": [],
+      "expect": {
+        "status": "not_found"
+      },
       "scope": "offline"
     }
   ]
