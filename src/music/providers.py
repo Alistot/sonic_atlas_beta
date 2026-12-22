@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -19,23 +20,54 @@ from albumdb.util import fold, norm_title, release_year
 
 TIMEOUT = 8.0
 UA = "SonicAtlas/0.4 ( personal music library; https://localhost )"
+RATE_LIMIT_MAX_WAIT = 2.0        # Retry-After 上限，防长阻塞
+RATE_LIMIT_DEFAULT_WAIT = 0.5    # 无 Retry-After 头时的默认等待
 
 
 class ProviderError(RuntimeError):
     pass
 
 
+class ProviderHTTPError(ProviderError):
+    """带状态码的 ProviderError（仍是 ProviderError，调用方语义不变）。"""
+
+    def __init__(self, message: str, status_code: int = 0,
+                 headers: dict | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.headers = headers or {}
+
+
+def _retry_after_seconds(headers: dict | None) -> float:
+    """读 Retry-After 头（仅数字秒），压到上限；缺失/非法用短默认值。"""
+    raw = ""
+    if headers:
+        raw = str(headers.get("Retry-After") or headers.get("retry-after") or "")
+    if raw.strip().isdigit():
+        return min(float(raw.strip()), RATE_LIMIT_MAX_WAIT)
+    return RATE_LIMIT_DEFAULT_WAIT
+
+
 def http_get_json(url: str, params: dict | None = None,
                   headers: dict | None = None, timeout: float = TIMEOUT) -> Any:
-    """GET → JSON。测试里替换这个函数即可模拟任意 provider。"""
+    """GET → JSON。测试里替换这个函数即可模拟任意 provider。
+
+    遇 429 时读 Retry-After（上限 RATE_LIMIT_MAX_WAIT 秒）等待后重试一次；
+    重试仍 429 → 按 ProviderHTTPError（ProviderError 子类）失败。
+    """
     h = {"User-Agent": UA, "Accept": "application/json"}
     h.update(headers or {})
     try:
         r = httpx.get(url, params=params, headers=h, timeout=timeout, follow_redirects=True)
+        if r.status_code == 429:
+            time.sleep(_retry_after_seconds(r.headers))
+            r = httpx.get(url, params=params, headers=h, timeout=timeout,
+                          follow_redirects=True)
     except httpx.HTTPError as e:
         raise ProviderError(f"网络错误：{e}") from e
     if r.status_code >= 400:
-        raise ProviderError(f"HTTP {r.status_code}")
+        raise ProviderHTTPError(f"HTTP {r.status_code}", status_code=r.status_code,
+                                headers=dict(r.headers))
     try:
         return r.json()
     except ValueError as e:
@@ -320,6 +352,16 @@ class SpotifyProvider(Provider):
             self._token = data.get("access_token") or ""
         return {"Authorization": f"Bearer {self._token}"}
 
+    def _get(self, url: str, params: dict | None = None) -> Any:
+        """带 401 刷新的 GET：token 失效时清缓存重取一次并重试（只重试一次防循环）。"""
+        try:
+            return http_get_json(url, params, self._auth())
+        except ProviderHTTPError as e:
+            if e.status_code != 401:
+                raise
+            self._token = None
+            return http_get_json(url, params, self._auth())
+
     def _cand(self, r: dict, genres: list[str] | None = None, label: str = "") -> Candidate:
         date = r.get("release_date") or None
         imgs = r.get("images") or []
@@ -337,13 +379,13 @@ class SpotifyProvider(Provider):
 
     def search(self, title: str, artist: str | None = None, limit: int = 10) -> list[Candidate]:
         q = f'album:"{title}"' + (f' artist:"{artist}"' if artist else "")
-        data = http_get_json(self.SEARCH, {"q": q, "type": "album",
-                                           "limit": min(limit, 20)}, self._auth())
+        data = self._get(self.SEARCH, {"q": q, "type": "album",
+                                       "limit": min(limit, 20)})
         return [self._cand(r) for r in
                 ((data.get("albums") or {}).get("items") or []) if r.get("id")]
 
     def album(self, external_id: str) -> dict | None:
-        data = http_get_json(self.ALBUM.format(id=external_id), None, self._auth())
+        data = self._get(self.ALBUM.format(id=external_id))
         cand = self._cand(data, data.get("genres"), data.get("label") or "")
         tracks = []
         for i, t in enumerate(((data.get("tracks") or {}).get("items") or []), 1):
@@ -373,14 +415,27 @@ def build_providers(mb=None) -> list[Provider]:
     return out
 
 
-def provider_status() -> dict:
+def provider_status(mb_available: bool | None = None) -> dict:
+    """外部目录真实可用状态（G14：不再硬编码失真）。
+
+    - discogs / spotify：按密钥是否存在报告，与 build_providers 的启用条件一致；
+    - itunes：免密钥兜底，恒 True；
+    - musicbrainz：无法判断时（未传 mb_available）保持 True，note 说明口径。
+    """
+    mb_note = ""
+    if mb_available is None:
+        mb_ok = True
+        mb_note = "musicbrainz 未传入实际可用性，按可用计（口径：进程持有 MBClient 即可用）。"
+    else:
+        mb_ok = bool(mb_available)
     return {
-        "musicbrainz": True,
+        "musicbrainz": mb_ok,
         "itunes": True,
         "discogs": bool(config.DISCOGS_TOKEN),
         "spotify": bool(config.SPOTIFY_CLIENT_ID and config.SPOTIFY_CLIENT_SECRET),
-        "note": "MusicBrainz 负责规范化实体，iTunes 作为第二来源并补曲目表；"
-                "Discogs / Spotify 配置密钥后自动启用。任何一家都不单独决定专辑是否存在。",
+        "note": ("MusicBrainz 负责规范化实体，iTunes 作为第二来源并补曲目表；"
+                 "Discogs / Spotify 配置密钥后自动启用。任何一家都不单独决定专辑是否存在。"
+                 + (" " + mb_note if mb_note else "")),
     }
 
 
