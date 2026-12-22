@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .util import canon_genre, lang_display, norm_key, norm_title
+from .uow import _commit_if_standalone, unit_of_work
 
 _log = logging.getLogger(__name__)
 
@@ -759,7 +760,15 @@ def upsert_local_album(conn, payload: dict) -> tuple[int, bool]:
     payload: title, artist, year, date, type, secondary_types, genres, label,
              external=[{source, external_id, url}], tracks=[{disc,position,title,duration_ms,source,external_id}]
     已有同艺人同标题（或同外部 ID）就复用它，只补缺失字段，绝不动评价。
+
+    Phase 2：整组写入包进 Unit of Work —— 专辑/外部ID/艺人/流派/曲目
+    要么全部落库，要么全部不落库（此前中途失败会留半成品，见 G29）。
     """
+    with unit_of_work(conn):
+        return _upsert_local_album_body(conn, payload)
+
+
+def _upsert_local_album_body(conn, payload: dict) -> tuple[int, bool]:
     srcs = payload.get("external") or []
     existing = None
     for e in srcs:
@@ -833,7 +842,7 @@ def upsert_local_album(conn, payload: dict) -> tuple[int, bool]:
 
     if payload.get("tracks"):
         save_tracks(conn, aid, payload["tracks"], payload.get("track_source") or "resolver")
-    conn.commit()
+    _commit_if_standalone(conn)   # 独立调用时在此提交；UoW 内交给外层
     return aid, created
 
 
@@ -865,7 +874,7 @@ def save_tracks(conn, album_id: int, tracks: list[dict], source: str = "resolver
             (album_id, int(t.get("disc") or 1), int(t.get("position") or i), title,
              t.get("duration_ms"), t.get("source") or source, t.get("external_id")))
         n += 1
-    conn.commit()
+    _commit_if_standalone(conn)   # UoW 内不提前提交，交给最外层事务边界
     return n
 
 
