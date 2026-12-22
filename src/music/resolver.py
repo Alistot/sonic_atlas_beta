@@ -185,6 +185,18 @@ def _artist_match(hint: str | None, cand_artist: str) -> tuple[float, str]:
     return 0.0, "mismatch"
 
 
+# 跨 provider 多艺人连接符归一（G15）：MB joinphrase "A & B"、Spotify "A, B"、
+# Discogs "A / B" 必须折叠成同一个 key，否则同一实体拆簇、多源一致性加分丢失
+_SPLIT_ARTIST = re.compile(
+    r"\s*(?:,|/|&|、|;|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*", re.I)
+
+
+def _artist_key(artist: str | None) -> str:
+    """聚簇键用的艺人归一：按连接符拆开、折叠、排序、合并。"""
+    parts = sorted({p for p in (fold(x) for x in _SPLIT_ARTIST.split(artist or "")) if p})
+    return "|".join(parts)
+
+
 def _score_cluster(cluster: dict, q: Query) -> dict:
     """给一个候选簇算分。返回新 dict（含 evidence / missing / rejected_reason）。"""
     sim = max((_title_sim(q.title, t) for t in cluster["titles"]), default=0.0)
@@ -258,12 +270,12 @@ def _prefer_title(a: str, b: str) -> bool:
 
 
 def _merge(rows: list[tuple[Candidate, str]]) -> list[dict]:
-    """把多家来源的候选按 (归一标题, 折叠艺人) 聚成实体簇。"""
+    """把多家来源的候选按 (归一标题, 归一艺人) 聚成实体簇。"""
     clusters: dict[tuple, dict] = {}
     for c, provider in rows:
         if not c.title or not c.external_id:
             continue
-        key = (norm_title(c.title) or fold(c.title), fold(c.artist))
+        key = (norm_title(c.title) or fold(c.title), _artist_key(c.artist))
         cl = clusters.get(key)
         if cl is None:
             cl = clusters[key] = {
