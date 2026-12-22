@@ -13,10 +13,13 @@ def add_preference_memory(conn, statement: str, *, kind: str = "taste",
                           polarity: int = 1, basis: str = "inferred",
                           confidence: float | None = None,
                           evidence: list[int] | None = None,
-                          status: str = "active") -> tuple[int, bool]:
+                          status: str = "active",
+                          origin_key: str | None = None) -> tuple[int, bool]:
     """新增/合并一条长期偏好。inferred 需要 >=2 条证据，否则不写入。
 
-    返回 (id, created)。同类同句已存在时只更新证据并集与置信度，不改 basis。
+    返回 (id, created)。查找顺序：origin_key（模板来源，G20）优先，其次
+    (kind, statement)。命中后只更新证据并集与置信度、不改 statement；
+    用户手动 dismissed（dismissed_by='user'）的记录不被复活。
     """
     st = (statement or "").strip()
     if not st:
@@ -28,9 +31,15 @@ def add_preference_memory(conn, statement: str, *, kind: str = "taste",
     if confidence is None:
         confidence = min(0.95, 0.45 + 0.1 * len(ev)) if basis == "inferred" else 0.8
     ts = now()
-    existing = conn.execute(
-        "SELECT * FROM preference_memory WHERE user_id='local' AND kind=? AND statement=?",
-        (kind, st)).fetchone()
+    existing = None
+    if origin_key:
+        existing = conn.execute(
+            "SELECT * FROM preference_memory WHERE user_id='local' AND kind=? AND origin_key=?",
+            (kind, origin_key)).fetchone()
+    if existing is None:
+        existing = conn.execute(
+            "SELECT * FROM preference_memory WHERE user_id='local' AND kind=? AND statement=?",
+            (kind, st)).fetchone()
     if existing:
         old_ev = []
         try:
@@ -40,18 +49,25 @@ def add_preference_memory(conn, statement: str, *, kind: str = "taste",
         merged = sorted(set(old_ev) | set(ev))
         # 明确的用户表达优先于推断；其余不覆盖已有内容
         new_basis = "explicit" if "explicit" in (existing["basis"], basis) else "inferred"
+        # G20：用户手动 dismissed 的不复活；系统 dismissed 的证据重新成立时可复活
+        resurrect = existing["status"] == "dismissed" and \
+            (existing["dismissed_by"] or "system") != "user"
+        new_status = "active" if (status == "active" and (existing["status"] == "active"
+                                                          or resurrect)) else existing["status"]
         conn.execute(
             """UPDATE preference_memory SET evidence_review_ids=?, confidence=MAX(confidence,?),
-                   basis=?, polarity=?, status=?, updated_at=? WHERE id=?""",
+                   basis=?, polarity=?, status=?, origin_key=COALESCE(origin_key,?),
+                   updated_at=? WHERE id=?""",
             (json.dumps(merged), float(confidence), new_basis, int(polarity),
-             "active" if status == "active" else existing["status"], ts, existing["id"]))
+             new_status, origin_key or ("stmt:" + st), ts, existing["id"]))
         conn.commit()
         return existing["id"], False
     cur = conn.execute(
         """INSERT INTO preference_memory(user_id, statement, kind, polarity, basis, confidence,
-               evidence_review_ids, status, created_at, updated_at)
-           VALUES ('local',?,?,?,?,?,?,?,?,?)""",
-        (st, kind, int(polarity), basis, float(confidence), json.dumps(ev), status, ts, ts))
+               evidence_review_ids, status, origin_key, created_at, updated_at)
+           VALUES ('local',?,?,?,?,?,?,?,?,?,?)""",
+        (st, kind, int(polarity), basis, float(confidence), json.dumps(ev), status,
+         origin_key or ("stmt:" + st), ts, ts))
     conn.commit()
     return cur.lastrowid, True
 
@@ -79,15 +95,20 @@ def list_preference_memories(conn, *, status: str | None = None,
 
 
 def update_preference_memory(conn, memory_id: int, **fields) -> dict | None:
-    """修改偏好：statement / kind / polarity / status / confidence。"""
+    """修改偏好：statement / kind / polarity / status / confidence / basis / dismissed_by。"""
     row = conn.execute("SELECT * FROM preference_memory WHERE id=?", (memory_id,)).fetchone()
     if not row:
         return None
     sets, args = [], []
-    for k in ("statement", "kind", "polarity", "status", "confidence", "basis"):
+    for k in ("statement", "kind", "polarity", "status", "confidence", "basis",
+              "dismissed_by", "origin_key"):
         if k in fields and fields[k] is not None:
             sets.append(f"{k}=?")
             args.append(fields[k])
+    # 用户通过此入口 dismiss → 记为 user 意志，derive 不得复活（G20）
+    if fields.get("status") == "dismissed" and "dismissed_by" not in fields:
+        sets.append("dismissed_by=?")
+        args.append("user")
     if not sets:
         return _fmt_pref(row)
     sets.append("updated_at=?")

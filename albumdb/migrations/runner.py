@@ -127,6 +127,12 @@ def _postcheck_v003(conn: sqlite3.Connection) -> None:
         raise MigrationError("V003 后置校验失败：task_trace 未创建")
 
 
+def _postcheck_v004(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(preference_memory)")}
+    if not {"origin_key", "dismissed_by"}.issubset(cols):
+        raise MigrationError("V004 后置校验失败：preference_memory 缺少新列")
+
+
 # 版本 → {sql 文件, 前置/后置校验}
 MIGRATIONS: list[dict] = [
     {
@@ -149,6 +155,13 @@ MIGRATIONS: list[dict] = [
         "sql_file": "V003_add_task_trace.sql",
         "pre_check": None,
         "post_check": _postcheck_v003,
+    },
+    {
+        "version": "V004",
+        "name": "preference_origin_key",
+        "sql_file": "V004_preference_origin_key.sql",
+        "pre_check": None,
+        "post_check": _postcheck_v004,
     },
 ]
 
