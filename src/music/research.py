@@ -107,7 +107,8 @@ def collect(kb, target: dict, focus: str = "overview", *, providers=None,
             return None
         fn = editorial_fn
         if fn is None:
-            from ..agent.external import editorial as fn
+            # infrastructure 层提供乐评抓取；不再反向依赖 agent 包（G5 依赖反转）
+            from src.infrastructure.providers.editorial import editorial as fn
         try:
             return fn(title, artist or None)
         except Exception:
@@ -118,7 +119,7 @@ def collect(kb, target: dict, focus: str = "overview", *, providers=None,
         if not use_web or not config.TAVILY_API_KEY or focus not in ("background", "production"):
             return None
         try:
-            from ..agent.external import _tavily
+            from src.infrastructure.providers.editorial import _tavily
             q = f'"{artist}" "{title}" album interview production background'
             got = _tavily(q, [], depth="basic", must=[title])
             return got
