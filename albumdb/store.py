@@ -59,7 +59,23 @@ def connect(path: str | Path | None = None, init: bool = True) -> sqlite3.Connec
         _ensure_columns(conn)
         conn.commit()
         ensure_fts_index(conn)
+        _apply_migrations(conn)
     return conn
+
+
+def _apply_migrations(conn) -> None:
+    """应用版本化迁移（albumdb/migrations/）。
+
+    失败时快速失败并抛出：宁可应用起不来，也不带着未迁移的 schema 运行。
+    要跳过迁移检查（如备份核对场景）请用 connect(init=False)。
+    """
+    try:
+        from albumdb.migrations import runner
+        runner.apply_pending(conn)
+    except Exception as exc:
+        raise RuntimeError(
+            f"数据库迁移失败（{p}），应用已停止启动。原始错误：{exc}"
+        ) from exc
 
 
 def _ensure_columns(conn) -> None:
