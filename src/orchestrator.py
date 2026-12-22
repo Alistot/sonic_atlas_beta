@@ -18,6 +18,7 @@ from .agent.correct_agent import CorrectAgent
 from .agent.ingest_agent import IngestAgent, parse_selection
 from .agent.recommend_agent import RecommendAgent
 from .agent.router import route
+from .core.schemas import PendingState, RoutedIntent, validate_logged
 from albumdb import store as db
 
 _log = logging.getLogger(__name__)
@@ -74,6 +75,10 @@ class Orchestrator:
         pending = sess.get("pending")
 
         routed = dict(routed) if routed else self.route_fn(message, llm)
+        # 边界校验（G8）：routed 协议在此唯一收口；校验失败记 ERROR 不阻断
+        validate_logged(RoutedIntent, routed, where="dispatch.routed")
+        if sess.get("pending"):
+            validate_logged(PendingState, sess["pending"], where="dispatch.pending_loaded")
 
         # 待确认的候选 + 用户回序号/标题 → 回到原流程
         if pending and pending.get("kind") in ("resolver_pick", "album_pick"):
@@ -123,6 +128,7 @@ class Orchestrator:
         data = reply.data or {}
         new_pending = data.get("pending")
         if new_pending:
+            validate_logged(PendingState, new_pending, where="dispatch.pending_new")
             sess["pending"] = new_pending
         elif intent in ("ingest", "correct") and (data.get("album_id") or data.get("deleted_album")):
             sess["pending"] = None
