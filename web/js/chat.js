@@ -158,6 +158,14 @@ function addAgent({text, trace, data, intent}){
   thread.appendChild(wrap); scrollDown();
 }
 
+/* 用户消息气泡（Phase 7 拆分时遗漏，致 send() 抛 ReferenceError 卡死发送） */
+function addUser(text){
+  const w = document.createElement('div');
+  w.className = 'msg-user reveal';
+  w.innerHTML = `<p>${esc(text)}</p>`;
+  thread.appendChild(w); scrollDown();
+}
+
 function addNotice(text, isErr){
   const w = document.createElement('div');
   w.className = 'msg-agent notice reveal' + (isErr ? ' err' : '');
