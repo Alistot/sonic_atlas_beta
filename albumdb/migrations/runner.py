@@ -52,8 +52,17 @@ def _record_applied(conn: sqlite3.Connection, version: str) -> None:
     )
 
 
+_V001_ROW_SNAPSHOT: dict[str, int] = {}
+
+
 def _precheck_v001(conn: sqlite3.Connection) -> None:
     """V001 前置校验：现库必须无违规值，否则拒绝迁移（先人工裁决）。"""
+    global _V001_ROW_SNAPSHOT
+    # 行数快照：迁移是保护性操作，任何行数变化都视为失败
+    _V001_ROW_SNAPSHOT = {
+        t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        for t in ("review", "review_insight")
+    }
     bad_rating = conn.execute(
         "SELECT COUNT(*) FROM review WHERE rating IS NOT NULL AND (rating < 0 OR rating > 5)"
     ).fetchone()[0]
@@ -77,13 +86,24 @@ def _precheck_v001(conn: sqlite3.Connection) -> None:
 
 
 def _postcheck_v001(conn: sqlite3.Connection) -> None:
-    """V001 后置校验：行数不丢、约束真实生效。"""
+    """V001 后置校验：行数不丢、约束真实生效、视图复原。"""
+    for table, before in _V001_ROW_SNAPSHOT.items():
+        after = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if after != before:
+            raise MigrationError(
+                f"V001 后置校验失败：{table} 行数 {before} -> {after}，迁移必须保行数"
+            )
     for table in ("review", "review_insight"):
         sql = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
         ).fetchone()[0]
         if "CHECK" not in (sql or ""):
             raise MigrationError(f"V001 后置校验失败：{table} 缺少 CHECK 约束")
+    view = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='view' AND name='v_review'"
+    ).fetchone()
+    if not view:
+        raise MigrationError("V001 后置校验失败：视图 v_review 未复原")
 
 
 def _precheck_v002(conn: sqlite3.Connection) -> None:
@@ -118,19 +138,50 @@ MIGRATIONS: list[dict] = [
 ]
 
 
+def _split_sql_script(script: str) -> list[str]:
+    """把 SQL 脚本按语句拆分（保留注释行无害执行）。
+
+    不用 executescript：它会先隐式 COMMIT 掉显式事务，破坏原子性，
+    且其后的语句跑在自动提交模式——2026-12-22 主库级联丢数据事故的
+    根因之一（defer_foreign_keys 随隐式提交失效）。
+    """
+    statements: list[str] = []
+    buf: list[str] = []
+    for line in script.splitlines():
+        buf.append(line)
+        if sqlite3.complete_statement("\n".join(buf)):
+            stmt = "\n".join(buf).strip()
+            if stmt:
+                statements.append(stmt)
+            buf = []
+    tail = "\n".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
 def _apply_one(conn: sqlite3.Connection, mig: dict) -> None:
-    """单迁移执行：单事务 + 校验，失败整体回滚。"""
+    """单迁移执行：真原子事务 + 校验，失败整体回滚。
+
+    迁移期间必须关闭外键动作（PRAGMA foreign_keys=OFF）：V001 这类
+    重建表迁移会 DROP 被子表引用的表，若 FK 开启，SQLite 的隐式
+    DELETE FROM 会触发 ON DELETE CASCADE 把子表数据级联清空
+    （2026-12-22 主库事故）。迁移完成后用 foreign_key_check 验证
+    引用完整性，保证"关 FK"不会掩盖真正的引用破坏。
+    """
     pre_check: Callable | None = mig.get("pre_check")
     post_check: Callable | None = mig.get("post_check")
     sql = (MIGRATIONS_DIR / mig["sql_file"]).read_text(encoding="utf-8")
+    statements = _split_sql_script(sql)
 
     try:
-        conn.commit()                       # 清掉外部遗留的半开事务
+        conn.commit()                           # 清掉外部遗留的半开事务
+        conn.execute("PRAGMA foreign_keys=OFF")  # 必须在事务外设置才生效
         conn.execute("BEGIN IMMEDIATE")
-        conn.execute("PRAGMA defer_foreign_keys=ON")   # 自引用 FK 允许批内延迟校验
         if pre_check:
             pre_check(conn)
-        conn.executescript(sql)
+        for stmt in statements:
+            conn.execute(stmt)
         if post_check:
             post_check(conn)
         _record_applied(conn, mig["version"])
@@ -138,6 +189,13 @@ def _apply_one(conn: sqlite3.Connection, mig: dict) -> None:
     except Exception as exc:
         conn.rollback()
         raise MigrationError(f"迁移 {mig['version']} ({mig['name']}) 失败并已回滚：{exc}") from exc
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise MigrationError(
+                f"迁移 {mig['version']} 后引用完整性校验失败：{violations[:5]}"
+            )
 
 
 def apply_pending(conn: sqlite3.Connection) -> list[str]:

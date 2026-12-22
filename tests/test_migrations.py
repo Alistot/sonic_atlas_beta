@@ -117,6 +117,41 @@ def test_v002_creates_memory_tables(fresh_conn):
     conn.commit()
 
 
+def test_v001_with_foreign_keys_on_preserves_children():
+    """真实事故回归（2026-12-22）：外键开启时 DROP TABLE review 触发
+    ON DELETE CASCADE，级联清空了 review_insight 的 26 行用户数据。
+    注意：不能用 store.connect 构造旧库——connect 会先应用迁移导致
+    apply_pending 空转（本次事故测试假阴性的根因）。必须用裸连接 + FK ON
+    + 旧 schema 精确复现主库路径。"""
+    import tempfile
+    from pathlib import Path
+    tmp = Path(tempfile.mkdtemp())
+    db = tmp / "fk.db"
+    conn = sqlite3.connect(str(db))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")          # 与主库一致（store.connect 的行为）
+    conn.executescript((store.SCHEMA_PATH).read_text(encoding="utf-8"))
+    store.upsert_album(conn, ALBUM_PAYLOAD)
+    cur = conn.execute(
+        "INSERT INTO review (album_id, rating, rating_scale, body, created_at, recorded_at)"
+        " VALUES (1, 4.0, 5, 'b', 'c', 'r')"
+    )
+    rid = cur.lastrowid
+    conn.executemany(
+        "INSERT INTO review_insight (review_id, dim, polarity) VALUES (?,?,?)",
+        [(rid, "lyrics", 2), (rid, "production", 1), (rid, "energy", -1)],
+    )
+    conn.commit()
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+    runner.apply_pending(conn)
+
+    n = conn.execute("SELECT COUNT(*) FROM review_insight").fetchone()[0]
+    assert n == 3, f"外键开启时迁移丢失 review_insight 行: 3 -> {n}"
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    conn.close()
+
+
 def test_apply_on_real_schema_copy(tmp_path):
     """在真实 schema 的副本上演练：迁移不丢数据、不破坏 FTS 一致性。"""
     import shutil
@@ -126,6 +161,7 @@ def test_apply_on_real_schema_copy(tmp_path):
     dst = tmp_path / "rehearsal.db"
     shutil.copy2(src, dst)
     conn = sqlite3.connect(str(dst))
+    conn.execute("PRAGMA foreign_keys=ON")   # 与主库 store.connect 一致，防级联丢失假阴性
     before = {
         t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         for t in ("album", "review", "review_insight", "preference_memory",
