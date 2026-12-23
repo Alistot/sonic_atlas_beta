@@ -47,6 +47,12 @@ class IngestAgent:
         if not cands:
             return None
         idx = parse_selection(text)
+        if idx is None:
+            # 「2，改主意了给4.9分」「2 弦乐绝美」：序号后跟分隔符/空白/文字
+            # 也算选择（2026-12-23 接续事故）——序号必须在候选范围内才生效，
+            # 避免把「2005年的…」这类年份开头误当序号
+            m = re.match(r"^\s*(?:第)?\s*(\d+)\s*(?=$|[\s，,。：:、])", text or "")
+            idx = int(m.group(1)) if m else None
         if idx and 1 <= idx <= len(cands):
             return cands[idx - 1]
         t = (text or "").strip().strip("《》")
@@ -129,10 +135,35 @@ class IngestAgent:
             trace=[tools.trace("resolver", f"待确认 {len(uniq)} 个候选")]
         )
 
+    # ---------- 评语上下文恢复 ----------
+
+    @staticmethod
+    def _restore_review_text(text: str, pending: dict | None) -> str:
+        """评价上下文恢复（2026-12-23 事故）。
+
+        候选确认 / 手动建档确认 / 补标题接续时，首条消息里的评分与评语随
+        pending.source_text 保留——不能让「2」这样的纯选择覆盖掉「给 X 4.7 分，
+        弦乐钢琴都非常美」的原话。规则：
+        - 新消息自身带评分（X 分/星）→ 以新消息为准（用户改口优先）；
+        - 新消息是纯序号/确认词 → 直接用原话；
+        - 新消息是「2 弦乐绝美」这类追加评语 → 原话 + 去掉序号后的追加部分。
+        """
+        if not pending or pending.get("kind") not in (
+                "resolver_pick", "album_pick", "manual_album", "need_title"):
+            return text
+        src = (pending.get("source_text") or "").strip()
+        cur = (text or "").strip()
+        if not src or not cur or _SCORE_HINT.search(cur):
+            return text
+        extra = re.sub(r"^\s*(?:第)?\s*\d+\s*(?:个|张|条|号)?\s*[：:，,。]?\s*", "", cur)
+        if not extra or _AFFIRM.match(cur):
+            return src
+        return f"{src}。{extra}"
+
     # ---------- 手动建档 ----------
 
     def _manual_create(self, text: str, slots: dict, session: dict | None,
-                       trace: list[dict]) -> AgentReply:
+                       trace: list[dict], review_text: str | None = None) -> AgentReply:
         pending = slots.get("manual_album") or {}
         title = (pending.get("title") or "").strip()
         artist = (pending.get("artist") or "").strip()
@@ -173,7 +204,8 @@ class IngestAgent:
                       "genres": [{"name": g} for g in (prof.get("genres") or [])],
                       "primary_country": prof.get("country"), "primary_language": prof.get("language"),
                       "mb_score": prof.get("mb_score"), "mb_votes": prof.get("mb_votes") or 0}
-        return self._save_review(text, aid, album_meta, created, trace, t0=time.time())
+        return self._save_review(review_text or text, aid, album_meta, created,
+                                 trace, t0=time.time())
 
     # ---------- 主流程 ----------
 
@@ -195,12 +227,13 @@ class IngestAgent:
         t0 = time.time()
         slots = dict(slots or {})
         session = session or {}
+        review_text = self._restore_review_text(text, pending)
 
         # 手动建档（显式或确认上一轮提议）
         if pending and pending.get("kind") == "manual_album" and _AFFIRM.match((text or "").strip()):
             slots["manual_album"] = pending
         if slots.get("manual_album") or _MANUAL.search(text or ""):
-            return self._manual_create(text, slots, session, trace)
+            return self._manual_create(text, slots, session, trace, review_text)
 
         seed = self.resolve(text, slots, pending, session)
         status = identity.status_of(seed)
@@ -242,7 +275,7 @@ class IngestAgent:
         if album_id is None:
             return AgentReply(intent="ingest", trace=trace,
                               text="这张的目录信息没取全，没能入库。稍后再试，或直接「手动建档《标题》- 艺人」。")
-        return self._save_review(text, album_id, album_meta, created, trace, t0=t0)
+        return self._save_review(review_text, album_id, album_meta, created, trace, t0=t0)
 
     def _ensure_album(self, seed: dict, trace: list[dict], t0: float):
         if seed.get("in_library") and seed.get("album_id"):

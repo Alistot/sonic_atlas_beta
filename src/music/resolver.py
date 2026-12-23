@@ -28,6 +28,10 @@ _log = logging.getLogger(__name__)
 _PREFIX = re.compile(
     r"^(?:我们|咱们|你|来)?\s*(?:聊一聊|聊一下|聊聊|谈谈|谈一谈|说说|讲一讲|讲讲|讲一下|"
     r"介绍一下|介绍|关于|我想听|想听|听一听|听听|听一下|评一下|评价一下|说说看)\s*")
+# 录入口语前缀：「我要给 X 的 Y 打 4 分」「我想给《Z》评分」——给/打分动词不是艺人名
+_INGEST_PREFIX = re.compile(r"^\s*(?:我|咱|帮你|帮我)?\s*(?:想|要|准备|打算)?\s*(?:给|评|打分给)\s*")
+# 评分尾巴：「4.7分，<整段评语>」「打 4 分」——分数及之后的评语都不属于标题
+_SCORE_TAIL = re.compile(r"\s*(?:打(?:个)?)?\s*\d+(?:\.\d+)?\s*(?:分|星)\s*[：:，,。]?\s*.*$", re.S)
 _SUFFIX = re.compile(r"(?:这张专辑|这张唱片|这一张|这一盘|这张|那专辑|吧|呢|啊|吗)+\s*$")
 _QUOTED = re.compile(r"[《「『\"“]([^》」』\"”]{1,80})[》」』\"”]")
 _POINTER = re.compile(r"(这张|那张|这一?盘|那盘|它|上一张|刚才那张|前面那张)")
@@ -96,9 +100,13 @@ def parse_query(text: str) -> Query | None:
     if not raw:
         return None
     t = raw
+    # 评分尾巴先截断：分数与其后的整段评语（2026-12-23 事故）不属于标题；
+    # 评分本身由 ReviewExtractor 从原文抽取，这里只管 title/artist
+    t = _SCORE_TAIL.sub("", t).strip(_TRAILING_DIRTY)
     for _ in range(3):
         nt = _PREFIX.sub("", t).strip()
         nt = _ASK_PREFIX.sub("", nt).strip()
+        nt = _INGEST_PREFIX.sub("", nt).strip()
         if nt == t:
             break
         t = nt
@@ -126,8 +134,8 @@ def parse_query(text: str) -> Query | None:
         elif re.search(r"^\s*的\s*", rest):
             pass
         else:
-            # 也可能写成「《LUX》Rosalía」或「Rosalía《LUX》」
-            m2 = re.match(r"^\s*([A-Za-z\u00C0-\u024F][\w\u00C0-\u024F .'&\-]{1,40})", rest)
+            # 也可能写成「《LUX》Rosalía」「《LUX》- Rosalía」「《LUX》- Rosalía 打」
+            m2 = re.match(r"^\s*[-—–]?\s*([A-Za-z\u00C0-\u024F][\w\u00C0-\u024F .'&\-]{1,40})", rest)
             if m2 and not re.search(r"(这张|那张|专辑|吧|呢|吗)", rest):
                 artist = m2.group(1).strip()
         return Query(quoted, artist or None, year_hint, th, raw)
