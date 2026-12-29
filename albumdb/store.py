@@ -63,6 +63,11 @@ from .repositories.albums import (
     upsert_album,
     upsert_local_album,
 )
+from .repositories.artist_aliases import (
+    artist_alias_hits,
+    find_artist_alias,
+    save_artist_alias,
+)
 from .repositories.reviews import (
     add_review,
     add_track_review,

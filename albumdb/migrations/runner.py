@@ -133,6 +133,28 @@ def _postcheck_v004(conn: sqlite3.Connection) -> None:
         raise MigrationError("V004 后置校验失败：preference_memory 缺少新列")
 
 
+def _postcheck_v005(conn: sqlite3.Connection) -> None:
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='artist_alias'"
+    ).fetchone()
+    if not exists:
+        raise MigrationError("V005 后置校验失败：artist_alias 未创建")
+    # 唯一约束必须真实生效：重复插入同一 alias_norm 必须报错
+    try:
+        conn.execute(
+            "INSERT INTO artist_alias (alias_norm, alias, canonical, source, created_at) "
+            "VALUES ('__v005_probe__', 'x', 'y', 'probe', '2026-01-01')")
+        conn.execute(
+            "INSERT INTO artist_alias (alias_norm, alias, canonical, source, created_at) "
+            "VALUES ('__v005_probe__', 'x2', 'y2', 'probe', '2026-01-01')")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise MigrationError("V005 后置校验失败：alias_norm 唯一约束未生效")
+    finally:
+        conn.execute("DELETE FROM artist_alias WHERE alias_norm='__v005_probe__'")
+
+
 # 版本 → {sql 文件, 前置/后置校验}
 MIGRATIONS: list[dict] = [
     {
@@ -162,6 +184,13 @@ MIGRATIONS: list[dict] = [
         "sql_file": "V004_preference_origin_key.sql",
         "pre_check": None,
         "post_check": _postcheck_v004,
+    },
+    {
+        "version": "V005",
+        "name": "artist_alias",
+        "sql_file": "V005_artist_alias.sql",
+        "pre_check": None,
+        "post_check": _postcheck_v005,
     },
 ]
 

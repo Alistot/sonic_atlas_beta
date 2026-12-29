@@ -73,6 +73,8 @@ class IngestAgent:
                 chosen = self._match_choice(text, pending.get("candidates") or [])
                 if chosen:
                     slots["resolver_choice"] = chosen
+                    if pending.get("source_text"):
+                        slots["resolver_source_text"] = pending["source_text"]
             elif kind == "manual_album" and _AFFIRM.match((text or "").strip()):
                 slots["manual_album"] = pending
         seed = identity.resolve(self.kb, self.llm, text, slots, session)

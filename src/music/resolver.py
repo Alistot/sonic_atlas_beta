@@ -22,6 +22,7 @@ from .. import config
 from albumdb import store as core
 from albumdb.util import fold, norm_title
 from .providers import Candidate, build_providers, classify_type
+from . import entity_match as em
 
 _log = logging.getLogger(__name__)
 
@@ -46,6 +47,9 @@ _REL_TAIL = re.compile(r"(?:(?:同路子|同路|路子|路数|同类|一挂|类�
 _ASK_PREFIX = re.compile(
     r"^(?:(?:(?:请|麻烦|帮我|给我|能不能|可不可以|能|可以|我想|想听|我要)\s*)*"
     r"(?:推荐|找|来|挑|选|搜|查|听|聊|介绍|讲)(?:一?下)?(?:几张|一个|一些|一点|点|张|个)?\s*)")
+# 「X 里面的 Y」：用户点的是专辑 X，顺带提了曲目 Y——识别目标仍是专辑
+_INSIDE = re.compile(
+    r"^(?:([^，。！？?的]{1,40})的)?\s*([^，。！？?的]{1,60}?)\s*里[面头]?\s*的?\s*([^，。！？?]{1,60})$")
 
 
 def _clean_rest(s: str) -> str:
@@ -62,19 +66,22 @@ def _clean_artist(s: str) -> str:
 
 
 class Query:
-    __slots__ = ("title", "artist", "year_hint", "type_hint", "raw")
+    __slots__ = ("title", "artist", "year_hint", "type_hint", "raw", "track")
 
     def __init__(self, title: str, artist: str | None = None, year_hint: int | None = None,
-                 type_hint: str | None = None, raw: str = ""):
+                 type_hint: str | None = None, raw: str = "", track: str | None = None):
         self.title = title
         self.artist = artist
         self.year_hint = year_hint
         self.type_hint = type_hint
         self.raw = raw
+        # 用户提到专辑里的歌（"Abbey Road 里面的 Something"）：识别目标仍是专辑，
+        # track 只作证据与展示，绝不把单曲当实体（2026-12-29 重构）
+        self.track = (track or "").strip() or None
 
     def to_dict(self) -> dict:
         return {"title": self.title, "artist": self.artist, "year_hint": self.year_hint,
-                "type_hint": self.type_hint, "raw": self.raw}
+                "type_hint": self.type_hint, "raw": self.raw, "track": self.track}
 
 
 def _clean(s: str) -> str:
@@ -125,9 +132,13 @@ def parse_query(text: str) -> Query | None:
 
     quoted = _clean(_QUOTED.search(t).group(1)) if _QUOTED.search(t) else ""
     if quoted:
-        # 书名号里是标题；剩下的部分里找 "某某的"
+        # 书名号里是标题；剩下的部分里找 "某某的"，尾部找「里面的 Y」曲目线索
         rest = _clean_rest(_QUOTED.sub(" ", t))
-        artist = ""
+        artist, track = "", None
+        m_in = re.search(r"里[面头]?\s*的?\s*([^，。！？?]{1,60})\s*$", rest)
+        if m_in:
+            track = m_in.group(1).strip() or None
+            rest = _clean_rest(rest[:m_in.start()])
         m = re.search(r"([^，。！？?]{1,40}?)\s*的\s*$", rest)
         if m:
             artist = _clean_artist(m.group(1))
@@ -138,12 +149,18 @@ def parse_query(text: str) -> Query | None:
             m2 = re.match(r"^\s*[-—–]?\s*([A-Za-z\u00C0-\u024F][\w\u00C0-\u024F .'&\-]{1,40})", rest)
             if m2 and not re.search(r"(这张|那张|专辑|吧|呢|吗)", rest):
                 artist = m2.group(1).strip()
-        return Query(quoted, artist or None, year_hint, th, raw)
+        return Query(quoted, artist or None, year_hint, th, raw, track=track)
 
-    # 没有书名号：剥离 "的"
+    # 没有书名号：先试「X 里面的 Y」（识别目标 = 专辑 X，Y 是曲目线索）
     body = _REL_HEAD.sub("", t.strip(_TRAILING_DIRTY)).strip()
     if not body:
         return None
+    mi = _INSIDE.match(body)
+    if mi and mi.group(2) and mi.group(3):
+        artist = _clean_artist(mi.group(1)) if mi.group(1) else None
+        title = _clean_rest(_clean(mi.group(2))) or _clean(mi.group(2))
+        if title and len(title) <= 80:
+            return Query(title, artist or None, year_hint, th, raw, track=mi.group(3).strip())
     m = re.match(r"^(.{1,40}?)\s*的\s*(.{1,80})$", body)
     artist, title = (None, body)
     if m:
@@ -437,48 +454,148 @@ class MusicResolver:
         }
         return cand
 
-    # ---------- 外部检索 ----------
+    # ---------- 多策略匹配辅助（2026-12-29 重构） ----------
 
-    def _search_all(self, title: str, artist: str | None, limit: int = 10
-                    ) -> tuple[list[tuple[Candidate, str]], list[str], list[str]]:
-        rows: list[tuple[Candidate, str]] = []
-        failed: list[str] = []
-        used: list[str] = []
-        avail = [p for p in self.providers if p.available()]
-        if not avail:
-            return rows, used, failed
+    def _artist_probes(self, q: Query) -> list[str]:
+        """确定性艺人名探测序列：原名 → 内置译名 → 库内别名（学习闭环）。
 
-        def run(p):
+        只做语言层转换，命中与否仍由目录检索决定；LLM 归一不在这里
+        （有网络成本），只在确定性探测全部落空后作为兜底策略。
+        """
+        a = (q.artist or "").strip()
+        if not a:
+            return []
+        out, seen = [a], {fold(a)}
+        for v in (em.builtin_artist_alias(a),):
+            if v and fold(v) not in seen:
+                out.append(v)
+                seen.add(fold(v))
+        if self.kb is not None and getattr(self.kb, "conn", None) is not None:
             try:
-                return p.name, p.search(title, artist, limit=limit), None
-            except Exception as e:          # 单家失败不影响其他来源
-                return p.name, [], str(e)[:120]
+                from albumdb import store as core
+                db_canon = core.find_artist_alias(self.kb.conn, a)
+            except Exception:
+                db_canon = None
+            if db_canon and fold(db_canon) not in seen:
+                out.append(db_canon)
+                seen.add(fold(db_canon))
+        return out
 
-        ex = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(avail)))
+    def _remember_artist_alias(self, alias: str, canonical: str, source: str = "llm") -> None:
+        if self.kb is None or not getattr(self.kb, "conn", None):
+            return
+        if fold(alias) == fold(canonical):
+            return
         try:
-            futs = {ex.submit(run, p): p.name for p in avail}
-            done, not_done = concurrent.futures.wait(futs, timeout=12.0)
-            for fut in done:
-                try:
-                    name, got, err = fut.result()
-                except Exception as e:
-                    failed.append(type(e).__name__)
-                    continue
-                if err:
-                    failed.append(name)
-                    continue
-                used.append(name)
-                for c in got or []:
-                    rows.append((c, name))
-            for fut in not_done:
-                failed.append(futs[fut] or "timeout")
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
-        return rows, used, failed
+            from albumdb import store as core
+            core.save_artist_alias(self.kb.conn, alias, canonical, source)
+            self.kb.conn.commit()
+        except Exception:
+            _log.warning("艺人别名落库失败 alias=%s → %s", alias, canonical, exc_info=True)
 
-    def resolve(self, q: Query, *, include_rejected: bool = True) -> dict:
+    def _search_round(self, title: str, artist: str | None, q: Query,
+                      used: list[str], failed: list[str]
+                      ) -> tuple[list[dict], list[dict]]:
+        """一轮多源检索 + 聚簇打分。返回 (clusters, valid)。"""
+        rows, used_r, failed_r = self._search_all(title, artist)
+        for x in used_r:
+            if x not in used:
+                used.append(x)
+        for x in failed_r:
+            if x not in failed:
+                failed.append(x)
+        clusters = [_score_cluster(c, q) for c in _merge(rows)]
+        valid = [c for c in clusters if c.get("rejected_reason") is None]
+        return clusters, valid
+
+    def _library_fuzzy(self, title: str, limit: int = 4) -> list[dict]:
+        """本地库模糊兜底：外部目录全空/全挂时，用 difflib 在库内找近似标题。
+
+        只产出待确认候选（score 封顶），绝不自动匹配——模糊命中不是事实。
+        """
+        if self.kb is None or not title:
+            return []
+        try:
+            rows = self.kb.conn.execute(
+                "SELECT id, title, artist_display FROM album").fetchall()
+        except Exception:
+            return []
+        ft = fold(title)
+        if not ft:
+            return []
+        scored = []
+        for r in rows:
+            sim = difflib.SequenceMatcher(None, ft, fold(r["title"] or "")).ratio()
+            if sim >= 0.80:
+                scored.append((sim, r))
+        scored.sort(key=lambda x: -x[0])
+        out = []
+        for sim, r in scored[:limit]:
+            out.append({
+                "title": r["title"], "artist": r["artist_display"] or "",
+                "year": None, "date": None, "type": "Album",
+                "secondary_types": [], "track_count": None, "genres": [], "label": "",
+                "disambiguation": "",
+                "sources": [{"source": "library_fuzzy", "external_id": str(r["id"]),
+                             "url": None, "title": r["title"],
+                             "artist": r["artist_display"] or ""}],
+                "evidence": {"title_sim": round(sim, 3), "artist_match": "none",
+                             "sources": ["library_fuzzy"], "origin": "library_fuzzy"},
+                "score": round(min(0.55, 0.45 * sim + 0.10), 4),
+                "missing": [], "confidence": round(min(0.55, 0.45 * sim + 0.10), 3),
+                "in_library": True, "album_id": r["id"],
+            })
+        return out
+
+    def _llm_proposal_candidates(self, context: str, used: list[str], failed: list[str]
+                                 ) -> list[dict]:
+        """LLM 从原话提议候选实体 → 逐条到目录检索核实。
+
+        只有「目录里真实检索得到、标题贴得上（≥0.85）、艺人也对得上」的提议
+        才会成为候选；score 封顶 0.60，一律交用户确认，绝不自动匹配。
+        """
+        props = em.llm_propose_entities(self.llm, context or "")
+        out: list[dict] = []
+        for p in props:
+            qp = Query(p["title"], p["artist"] or None, p.get("year"), None,
+                       em.clean_name(p["title"]))
+            rows, used_r, failed_r = self._search_all(p["title"], p["artist"] or None)
+            for x in used_r:
+                if x not in used:
+                    used.append(x)
+            for x in failed_r:
+                if x not in failed:
+                    failed.append(x)
+            if not rows:
+                continue
+            for cl in _merge(rows):
+                sc = _score_cluster(cl, qp)
+                ev = sc.get("evidence") or {}
+                if (sc.get("rejected_reason") is None
+                        and ev.get("title_sim", 0) >= 0.85
+                        and ev.get("artist_match") in ("exact", "contains", "acronym")):
+                    sc["score"] = min(sc.get("score", 0.0), 0.60)
+                    sc["evidence"]["origin"] = "llm_proposal"
+                    out.append(sc)
+                    break
+        out.sort(key=lambda c: -c.get("score", 0))
+        return out[:5]
+
+    # ---------- 主识别 ----------
+
+    def resolve(self, q: Query, *, include_rejected: bool = True,
+                context_text: str = "") -> dict:
+        """多策略实体识别（2026-12-29 重构）。
+
+        策略顺序（失败才降级到下一层，绝不一次查不到就断言不存在）：
+        S0 本地库精确/别名 → S1 确定性艺人探测（原名/内置译名/库内别名）× 多源检索
+        → S2 标题单独再搜 → S3 LLM 归一艺人名再搜（译名/拼写学习闭环）
+        → S4 标题强匹配但艺人对不上：降级为待确认候选（不硬拒）
+        → S5 LLM 从原话提议候选实体 + 目录核实（描述性输入兜底）
+        → S6 本地库模糊兜底（目录不可达时）
+        """
         t0 = time.time()
-        # 1) 本地库精确命中优先（省网络，且这是用户自己的档案）
+        # S0 本地库精确命中优先（省网络，且这是用户自己的档案）
         lib = self._library(q)
         if lib:
             return {
@@ -488,19 +605,78 @@ class MusicResolver:
                 "elapsed_ms": int((time.time() - t0) * 1000),
             }
 
-        # 2) 外部：先按 (标题, 艺人) 搜；带艺人没结果或全不匹配时，用标题再搜一次
-        rows, used, failed = self._search_all(q.title, q.artist)
-        clusters = [_score_cluster(c, q) for c in _merge(rows)]
-        valid = [c for c in clusters if c.get("rejected_reason") is None]
+        used: list[str] = []
+        failed: list[str] = []
+        clusters: list[dict] = []
+        valid: list[dict] = []
+        catalog_empty = False
+
+        # S1 确定性艺人探测 × 多源检索（无艺人时直接按标题搜）
+        any_rows = False
+        probes = self._artist_probes(q)
+        if probes:
+            for probe in probes:
+                q_p = Query(q.title, probe, q.year_hint, q.type_hint, q.raw, track=q.track)
+                clusters, valid = self._search_round(q.title, probe, q_p, used, failed)
+                any_rows = any_rows or bool(clusters)
+                if valid:
+                    break
+        else:
+            clusters, valid = self._search_round(q.title, None, q, used, failed)
+            any_rows = any_rows or bool(clusters)
+
+        # S2 标题单独再搜（带艺人没结果或全不匹配时）
         if q.artist and not valid:
-            rows2, used2, failed2 = self._search_all(q.title, None)
-            used = sorted(set(used) | set(used2))
-            failed = sorted(set(failed) | set(failed2))
-            clusters = [_score_cluster(c, q) for c in _merge(rows + rows2)]
-            valid = [c for c in clusters if c.get("rejected_reason") is None]
+            clusters, valid = self._search_round(q.title, None, q, used, failed)
+            any_rows = any_rows or bool(clusters)
+
+        # S3 LLM 归一艺人名（内置表/库内别名都没接住时才花这次调用）
+        if q.artist and not valid:
+            norm = em.llm_normalize_artist(self.llm, q.artist)
+            if norm and fold(norm) != fold(q.artist):
+                q_n = Query(q.title, norm, q.year_hint, q.type_hint, q.raw, track=q.track)
+                clusters, valid = self._search_round(q.title, norm, q_n, used, failed)
+                any_rows = any_rows or bool(clusters)
+                if valid:
+                    # 归一只是语言转换：标题不够贴近时不自动认，压到确认档
+                    for c in valid:
+                        if (c.get("evidence") or {}).get("title_sim", 0) < 0.95:
+                            c["score"] = min(c["score"], 0.60)
+                    self._remember_artist_alias(q.artist, norm, source="llm")
+
+        # S4 标题强匹配但艺人对不上：不硬拒，降级为待确认候选
+        if not valid and q.artist:
+            strong = [c for c in clusters
+                      if (c.get("rejected_reason") == "artist"
+                          and (c.get("evidence") or {}).get("title_sim", 0) >= 0.85)]
+            if strong:
+                for c in strong:
+                    c["evidence"]["artist_match"] = "unverified_artist"
+                    c["evidence"]["artist_hint"] = q.artist
+                    c["score"] = min(c.get("score") or 0.0, 0.55)
+                    c["rejected_reason"] = None
+                valid = sorted(strong, key=lambda c: -c["score"])
+
+        # S5 LLM 提议候选 + 目录核实（描述性输入 / 全部字符串策略落空）
+        if not valid:
+            valid = self._llm_proposal_candidates(context_text or q.raw, used, failed)
+            clusters = clusters + valid if valid else clusters
+
+        # S6 本地库模糊兜底：外部目录一条都没搜到（全挂或真空）时
+        if not valid and not any_rows:
+            fuzzy = self._library_fuzzy(q.title)
+            if fuzzy:
+                valid = fuzzy
+                clusters = clusters + fuzzy
+                if not used:
+                    used.append("library_fuzzy")
+
+        catalog_empty = not any_rows
 
         valid.sort(key=lambda c: -c["score"])
-        rejected = [c for c in clusters if c.get("rejected_reason") is not None]
+        rejected = [c for c in clusters
+                    if c.get("rejected_reason") is not None
+                    and c not in valid]
         rejected.sort(key=lambda c: -c["score"])
 
         threshold = config.RESOLVER["match_threshold"]
@@ -540,8 +716,46 @@ class MusicResolver:
             "rejected": [_public(c) for c in rejected[:3]] if include_rejected else [],
             "sources_queried": used,
             "providers_failed": failed,
+            "catalog_empty": catalog_empty,
             "elapsed_ms": int((time.time() - t0) * 1000),
         }
+
+    def _search_all(self, title: str, artist: str | None, limit: int = 10
+                    ) -> tuple[list[tuple[Candidate, str]], list[str], list[str]]:
+        rows: list[tuple[Candidate, str]] = []
+        failed: list[str] = []
+        used: list[str] = []
+        avail = [p for p in self.providers if p.available()]
+        if not avail:
+            return rows, used, failed
+
+        def run(p):
+            try:
+                return p.name, p.search(title, artist, limit=limit), None
+            except Exception as e:          # 单家失败不影响其他来源
+                return p.name, [], str(e)[:120]
+
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(avail)))
+        try:
+            futs = {ex.submit(run, p): p.name for p in avail}
+            done, not_done = concurrent.futures.wait(futs, timeout=12.0)
+            for fut in done:
+                try:
+                    name, got, err = fut.result()
+                except Exception as e:
+                    failed.append(type(e).__name__)
+                    continue
+                if err:
+                    failed.append(name)
+                    continue
+                used.append(name)
+                for c in got or []:
+                    rows.append((c, name))
+            for fut in not_done:
+                failed.append(futs[fut] or "timeout")
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+        return rows, used, failed
 
     def verify_candidate(self, title: str, artist: str = "", year: int | None = None,
                          type_hint: str | None = None) -> dict:
@@ -590,7 +804,11 @@ class MusicResolver:
     def resolve_text(self, text: str) -> dict:
         q = parse_query(text)
         if q is None:
+            # 解析不出「艺人 的 标题」结构，但像描述性指认（"斑马线封面的那张"）
+            # → 把原话交给 LLM 提议层，目录核实后只作待确认候选
+            if em.looks_descriptive(text):
+                return self.resolve(Query(text, None, None, None, text), context_text=text)
             return {"status": "not_found", "query": {"raw": text or ""}, "chosen": None,
                     "candidates": [], "rejected": [], "sources_queried": [],
                     "providers_failed": [], "elapsed_ms": 0}
-        return self.resolve(q)
+        return self.resolve(q, context_text=text)

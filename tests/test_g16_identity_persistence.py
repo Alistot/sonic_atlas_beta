@@ -48,7 +48,7 @@ def test_multiple_matches_records_candidates(kb, monkeypatch):
     class FakeResolver:
         def __init__(self, *a, **k):
             pass
-        def resolve(self, q):
+        def resolve(self, q, *, include_rejected=True, context_text=""):
             return {"status": "multiple_matches", "chosen": None,
                     "candidates": [FakeCand("Lux", "A").to_dict(),
                                    FakeCand("Lux", "B").to_dict()],

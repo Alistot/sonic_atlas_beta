@@ -17,7 +17,8 @@ import re
 
 from albumdb import store as core
 from albumdb.util import fold, norm_title
-from ..music.resolver import MusicResolver, candidate_to_seed, parse_query
+from ..music import entity_match as em
+from ..music.resolver import MusicResolver, Query, candidate_to_seed, parse_query
 
 _log = logging.getLogger(__name__)
 
@@ -71,6 +72,29 @@ def _seed_from_last(last: dict, source: str = "session") -> dict:
             "status": last.get("status") or "matched",
             "resolution": {"status": "matched", "from_session": True,
                            "candidates": [], "sources_queried": ["session"]}}
+
+
+def _remember_confirmed_alias(kb, slots: dict, chosen: dict, seed: dict) -> None:
+    """用户从候选中确认了实体：把原话里的艺人输入回写为别名（学习闭环）。
+
+    「披头士」→ The Beatles 这类映射由此沉淀，下次同名输入走确定性路径。
+    尽力而为：没有原话/没解析出艺人/写法已一致时不写。
+    """
+    try:
+        src = (slots.get("resolver_source_text") or "").strip()
+        if not src:
+            return
+        q = parse_query(src)
+        if not q or not q.artist:
+            return
+        canon = (chosen.get("artist") or seed.get("artist") or "").strip()
+        if not canon or fold(q.artist) == fold(canon):
+            return
+        from albumdb import store as core
+        core.save_artist_alias(kb.conn, q.artist, canon, source="user_confirmed")
+        kb.conn.commit()
+    except Exception:
+        _log.warning("确认别名回写失败", exc_info=True)
 
 
 def attach_library(kb, seed: dict) -> dict:
@@ -179,6 +203,7 @@ def resolve(kb, llm, text: str, slots: dict | None = None,
         seed = attach_library(kb, seed)
         seed.setdefault("resolution", {"status": "matched", "chosen": chosen,
                                        "candidates": [chosen], "sources_queried": []})
+        _remember_confirmed_alias(kb, slots, chosen, seed)
         return seed
 
     has_new = _has_new_name(t, slots, last)
@@ -194,27 +219,33 @@ def resolve(kb, llm, text: str, slots: dict | None = None,
         if _SIMILAR_TO_LAST.search(t) and not has_new:
             return _seed_from_last(last)
 
-    # 1.5) 有指代但没有上一张：不能把「这张」当标题去搜，直接要用户补名字
-    if _POINTER.search(t) and not has_new:
+    # 1.5) 有指代但没有上一张：不能把「这张」当标题去搜，直接要用户补名字；
+    #      但描述性指认（"那张斑马线封面的"）仍有识别价值，放行给 resolver
+    if _POINTER.search(t) and not has_new and not em.looks_descriptive(t):
         return _placeholder("not_found", None, t, {
             "status": "not_found", "needs_context": True, "candidates": [],
             "sources_queried": [], "query": {"raw": t}})
 
-    # 2) 有标题线索 → 走 Music Resolver
+    # 2) 有标题线索 → 走 Music Resolver；解析不出结构但像描述性指认
+    #    （"斑马线封面的那张"）→ 原话交给 LLM 提议层，目录核实后待确认
     q = parse_query(slots.get("album_hint") or t) if slots.get("album_hint") else parse_query(t)
     if q is None:
-        if last.get("title"):
+        if em.looks_descriptive(t):
+            resolver = MusicResolver(kb, llm=llm, providers=providers)
+            result = resolver.resolve(Query(t, None, None, None, t), context_text=t)
+        elif last.get("title"):
             return _seed_from_last(last)
-        return _placeholder("not_found", None, t)
-
-    resolver = MusicResolver(kb, llm=llm, providers=providers)
-    result = resolver.resolve(q)
+        else:
+            return _placeholder("not_found", None, t)
+    else:
+        resolver = MusicResolver(kb, llm=llm, providers=providers)
+        result = resolver.resolve(q, context_text=t)
     status = result["status"]
     if status in ("matched", "partial_match") and result.get("chosen"):
         seed = candidate_to_seed(result["chosen"])
         # 规范化艺人名用于比对与展示，但保留用户输入原文（审计/回溯）
-        seed["artist_input"] = q.artist or seed.get("artist") or ""
-        seed["title_input"] = q.title or seed.get("title") or ""
+        seed["artist_input"] = (q.artist if q else "") or seed.get("artist") or ""
+        seed["title_input"] = (q.title if q else "") or seed.get("title") or ""
         seed["status"] = "partial_match" if status == "partial_match" else "matched"
         seed["resolution"] = {k: result[k] for k in
                               ("status", "chosen", "candidates", "sources_queried",
