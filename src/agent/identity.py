@@ -128,7 +128,8 @@ def attach_library(kb, seed: dict) -> dict:
            "year": prof.get("year") or seed.get("year"),
            "scene": (prof.get("genres") or seed.get("scene") or [])[:4],
            "artist": row.get("artist_display") or seed.get("artist") or "",
-           "title": row["title"], "status": "matched", "confidence": 1.0}
+           "title": row["title"], "status": seed.get("status") or "matched",
+           "confidence": 1.0}
     return out
 
 
