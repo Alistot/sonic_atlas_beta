@@ -251,7 +251,12 @@ def resolve(kb, llm, text: str, slots: dict | None = None,
                               ("status", "chosen", "candidates", "sources_queried",
                                "providers_failed", "query")}
         seed = attach_library(kb, seed)
-        if seed.get("in_library"):
+        # 模糊命中（library_fuzzy）不是事实：即使专辑恰好在库里，也保持待确认，
+        # 只有目录/本地库精确核实的候选才允许升级为 matched
+        origin = ((seed.get("evidence") or {}).get("origin")
+                  or (((seed.get("resolution") or {}).get("chosen") or {})
+                      .get("evidence") or {}).get("origin"))
+        if seed.get("in_library") and origin != "library_fuzzy":
             seed["status"] = "matched"
         _record_resolution(kb, t, seed["status"], seed,
                            session_id=sess.get("session_id"))
