@@ -525,9 +525,10 @@ class MusicResolver:
             return []
         scored = []
         for r in rows:
-            rt = fold(r["title"] or "")
-            # 剥离版本后缀（"(2019 Mix)" 等）再算一次：错拼标题不该被版本名拖低相似度
-            rt_bare = re.sub(r"\s*[（(].*?[)）]\s*", " ", rt).strip()
+            raw_title = r["title"] or ""
+            # 截断版本后缀（"(2019 Mix)" 等）再算一次：错拼标题不该被版本名拖低相似度
+            rt_bare = fold(re.split(r"[（(]", raw_title)[0])
+            rt = fold(raw_title)
             sim = max(difflib.SequenceMatcher(None, ft, rt).ratio(),
                       difflib.SequenceMatcher(None, ft, rt_bare).ratio())
             if sim >= 0.72:      # 与目录层 title_ratio_min 对齐
