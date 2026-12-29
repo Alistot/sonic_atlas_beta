@@ -540,8 +540,17 @@
     text-align:left; color:var(--ink);
     transition:background .16s var(--ease), padding .16s var(--ease);
   }
-  button.row{cursor:pointer}
+  button.row, .row[role="button"]{cursor:pointer}
   .row:hover{background:var(--paper); padding-left:14px; padding-right:10px}
+  .row-del{
+    flex:0 0 auto; align-self:center; width:26px; height:26px; padding:0; margin-left:-2px;
+    display:inline-flex; align-items:center; justify-content:center;
+    border:1px solid transparent; background:transparent; color:var(--muted);
+    font:400 13px var(--mono); line-height:1; border-radius:2px; cursor:pointer; opacity:0;
+    transition:opacity .12s var(--ease), color .12s var(--ease), border-color .12s var(--ease);
+  }
+  .row:hover .row-del, .row:focus-within .row-del, .row-del:focus{opacity:1}
+  .row-del:hover{color:#b3261e; border-color:#b3261e}
   .row .main{min-width:0; flex:1; display:block}
   .row .ti{display:block; font-family:var(--display); font-weight:700; font-size:16px; line-height:1.25; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .row .me{display:block; margin-top:4px; font:500 10px var(--mono); letter-spacing:.03em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}

@@ -154,13 +154,15 @@ function renderAlbums(){
     const rated = a.stars != null;
     const genres = (a.genres || []).slice(0, 2).join(' / ');
     const meta = [a.artist, a.year, genres].filter(Boolean).map(esc).join(' · ');
-    return `<button type="button" class="row" data-open="${a.album_id}">
+    return `<div class="row" role="button" tabindex="0" data-open="${a.album_id}">
       <span class="main">
         <span class="ti">${esc(a.title || '')}</span>
         <span class="me">${meta || '—'}</span>
       </span>
       <span class="st${rated ? '' : ' unrated'}">${rated ? '★ ' + fmtStars(a.stars) : '未评'}</span>
-    </button>`;
+      <button type="button" class="row-del" data-delalbum="${a.album_id}"
+              title="删除这张专辑（含全部评价）" aria-label="删除 ${esc(a.title || '')}">✕</button>
+    </div>`;
   }).join('');
 }
 
@@ -428,8 +430,13 @@ async function deleteAlbum(id){
     const d = await r.json();
     if (!d.ok){ toast(d.error || '删除失败', true); return; }
     toast('已删除专辑，备份已写入 data/deleted/');
+    const fromDetail = state.detailId != null;
     state.detailId = null; state.profile = null;
-    closeLib();
+    if (!fromDetail && drawer.classList.contains('on')){
+      await loadDrawer();          // 列表态删除：留在列表，数量即时刷新
+    } else {
+      closeLib();
+    }
     await refreshStats();
   }catch(e){
     toast('删除失败：' + (e.message || e), true);

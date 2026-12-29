@@ -77,3 +77,28 @@ def test_send_flow_critical_functions_exist():
     api = (WEB_JS / "api.js").read_text(encoding="utf-8")
     for fn in ("esc", "readSSE", "dimensionChips"):
         assert f"App.{fn}" in api, f"api.js 缺少共享工具 {fn}"
+
+
+def _js_bundle_hash() -> str:
+    import hashlib
+    h = hashlib.sha1()
+    for f in sorted(WEB_JS.glob("*.js")):
+        h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+def test_index_html_script_version_matches_js_hash():
+    """index.html 的 script ?v= 必须与 js 内容 hash 一致（2026-12-29 缓存事故：
+    api.js 已修复但浏览器仍缓存旧版，用户持续看到已修复的报错）。改 js 后必须
+    同步更新 index.html 里的版本参数。"""
+    import hashlib
+    web = WEB_JS.parent
+    html = (web / "index.html").read_text(encoding="utf-8")
+    current = _js_bundle_hash()
+    srcs = re.findall(r'<script src="js/[^"]+?\?v=([a-f0-9]{10})"', html)
+    assert len(srcs) == len(re.findall(r'<script src="js/', html)), \
+        "index.html 有 script 标签没带 ?v= 版本参数（浏览器会缓存旧 JS）"
+    bad = {s for s in srcs if s != current}
+    assert not bad, (
+        f"index.html 的 script 版本参数 {bad} 与当前 JS 内容 hash {current} 不一致；"
+        f"改了 web/js 后请把 index.html 里所有 ?v= 更新为 {current}")
