@@ -662,8 +662,9 @@ class MusicResolver:
             valid = self._llm_proposal_candidates(context_text or q.raw, used, failed)
             clusters = clusters + valid if valid else clusters
 
-        # S6 本地库模糊兜底：外部目录一条都没搜到（全挂或真空）时
-        if not valid and not any_rows:
+        # S6 本地库模糊兜底：目录全空/全挂，或目录候选全被拒时，
+        # 在用户自己的库里找近似标题（score 封顶，只作待确认，绝不自动落库）
+        if not valid:
             fuzzy = self._library_fuzzy(q.title)
             if fuzzy:
                 valid = fuzzy
