@@ -213,7 +213,7 @@ class IngestAgent:
         """统一接口（Phase 3 / G9）：编排层只认 run(ctx)。"""
         reply = self.run(ctx.message, ctx.routed, ctx.pending, ctx.sess)
         return AgentResponse(
-            success=True, agent='self.name',
+            success=True, agent=self.name,
             intent=getattr(reply, 'intent', ctx.task.intent) or ctx.task.intent,
             message=reply.text,
             data=reply.data or {},
