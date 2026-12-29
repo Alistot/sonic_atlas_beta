@@ -23,7 +23,7 @@ App.dimensionChips = function dimensionChips(dims){
   if (!entries.length) return '';
   return `<div class="dims">` + entries.map(([k, v]) => {
     const n = Number(v);
-    return `<span class="dim ${n >= 0 ? 'up' : 'down'}">${esc(DIM_NAMES[k] || k)} ${n > 0 ? '+' : ''}${n}</span>`;
+    return `<span class="dim ${n >= 0 ? 'up' : 'down'}">${App.esc(App.DIM_NAMES[k] || k)} ${n > 0 ? '+' : ''}${n}</span>`;
   }).join('') + `</div>`;
 }
 

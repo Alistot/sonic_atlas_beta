@@ -27,6 +27,12 @@ BUILTINS = {"document", "window", "App", "fetch", "localStorage", "sessionStorag
 
 def _collect_definitions(src: str) -> set[str]:
     defs = set(re.findall(r'\b(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)', src))
+    # 解构：const { esc, fmtStars } = App;  /  const {a, b: c} = ...
+    for m in re.finditer(r'\b(?:const|let|var)\s*\{([^}]*)\}\s*=', src):
+        for part in m.group(1).split(','):
+            part = part.strip().split(':')[0].strip()
+            if re.fullmatch(r'[A-Za-z_$][\w$]*', part):
+                defs.add(part)
     defs |= {f"App.{m}" for m in re.findall(r'App\.([A-Za-z_$][\w$]*)\s*=', src)}
     return defs
 
@@ -39,15 +45,20 @@ def _strip_comments(src: str) -> str:
 
 
 def test_no_undefined_identifier_calls_in_frontend_js():
-    """web/js 中每个裸调用 ident( ) 必须在某处定义（防拆分遗漏 addUser 事故）。"""
+    """web/js 中每个裸调用 ident( ) 必须在**本文件内**有定义（防拆分遗漏事故）。
+
+    2026-12-29 事故：api.js 的 dimensionChips 内裸引用 esc/DIM_NAMES——
+    其他文件有 const esc = App.esc，全局合集检查因此漏报；实际运行时
+    esc 在 api.js 作用域内不存在，带维度数据的专辑详情全部读取失败。
+    每个模块都是 IIFE，跨文件共享只能走 App.xxx，所以按文件检查才准确。
+    """
     files = sorted(WEB_JS.glob("*.js"))
     assert files, "web/js 目录不存在或为空"
-    all_src = "\n".join(_strip_comments(f.read_text(encoding="utf-8")) for f in files)
-    defs = _collect_definitions(all_src)
 
     missing: list[str] = []
     for f in files:
         src = _strip_comments(f.read_text(encoding="utf-8"))
+        defs = _collect_definitions(src)
         for m in re.finditer(r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(', src):
             ident = m.group(1)
             if ident in defs or ident in BUILTINS or ident in KEYWORDS:
